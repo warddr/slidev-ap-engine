@@ -4,6 +4,8 @@ import { fileURLToPath } from 'node:url'
 import { spawn } from 'node:child_process'
 import fse from 'fs-extra'
 import MarkdownIt from 'markdown-it'
+// Dezelfde Shiki als Slidev (één versie in package-lock.json).
+import { bundledLanguages } from 'shiki'
 
 export const engineRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 export const md = new MarkdownIt({ html: true, linkify: true, typographer: true })
@@ -103,6 +105,31 @@ export function collapseBlankLines(markdown) {
       const text = part.text.replace(/\n{3,}/g, '\n\n')
       // Een codeblok eindigt al op een regeleinde.
       return parts[i - 1]?.code ? text.replace(/^\n{2,}/, '\n') : text
+    })
+    .join('')
+}
+
+// Talen die Shiki kent zonder grammatica, of die Slidev zelf afhandelt.
+const EXTRA_CODE_LANGUAGES = new Set(['text', 'txt', 'plain', 'plaintext', 'ansi', 'plantuml'])
+
+function knownCodeLanguage(lang) {
+  return Object.hasOwn(bundledLanguages, lang) || EXTRA_CODE_LANGUAGES.has(lang)
+}
+
+// Een codeblok in een taal die Shiki niet kent (```flux, ```math uit de
+// Hugo-tijd) laat de hele Slidev-build falen. Zo'n blok wordt gewone tekst,
+// zoals Hugo het toonde; de onbekende talen komen in `unknown` voor een
+// waarschuwing. ```Python wordt ```python.
+export function normalizeCodeLanguages(markdown, unknown = new Set()) {
+  return splitCodeFences(String(markdown || ''))
+    .map((part) => {
+      if (!part.code) return part.text
+      return part.text.replace(/^([ \t]*(?:`{3,}|~{3,})[ \t]*)([^\s{`~]+)/, (all, open, lang) => {
+        if (knownCodeLanguage(lang)) return all
+        if (knownCodeLanguage(lang.toLowerCase())) return open + lang.toLowerCase()
+        unknown.add(lang)
+        return `${open}text`
+      })
     })
     .join('')
 }

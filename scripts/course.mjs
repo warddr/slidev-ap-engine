@@ -16,6 +16,7 @@ import {
   slugify,
   splitFrontmatter,
   normalizeRelativeAssetPaths,
+  normalizeCodeLanguages,
   injectFrontmatter,
   splitCodeFences,
   collapseBlankLines,
@@ -184,7 +185,10 @@ export async function renderDeck({ config, deck, base, siteBase = base, notesMod
     faviconUrl: `${siteBase}ap-theme/ap-logo-color.png`,
   })
 
-  const markdown = injectFrontmatter(normalizeRelativeAssetPaths(content), headmatter)
+  const unknownLanguages = new Set()
+  const markdown = injectFrontmatter(normalizeCodeLanguages(normalizeRelativeAssetPaths(content), unknownLanguages), headmatter)
+  if (unknownLanguages.size)
+    console.warn(`[engine] ${deck.slug}: codeblok in een taal die Shiki niet kent (${[...unknownLanguages].join(', ')}), getoond als gewone tekst`)
   const placed = placeNotes(markdown, extracted.notes, notesMode)
   return { ...placed, notesMode, hasNotesPage }
 }

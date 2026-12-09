@@ -392,4 +392,6 @@ linksonder (`ap-red-below-right.png`), Monokai voor code.
   `ap-theme/` in de root van de site (favicon, achtergrond van de vakpagina en
   `notes.html`) staat er één keer per vak.
 - Mermaid in AP-kleuren (`theme/setup/mermaid.ts`), klassieke look.
+- Een codeblok in een taal die Shiki niet kent (` ```flux `, ` ```math `) wordt
+  gewone tekst, zoals in Hugo; de build meldt welke. Zonder dat faalde de hele build.
 - Compacter voor één slide: `class: text-sm` of `class: compact-table`.
