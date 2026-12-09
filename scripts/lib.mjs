@@ -267,41 +267,89 @@ main p{margin:.55rem 0 .8rem;}main li+li{margin-top:.25rem;} code{color:var(--ap
   await fs.writeFile(outFile, html, 'utf8')
 }
 
+// De vakpagina: per deck een kaart met foto (of een band in AP-stijl), label,
+// titel, datum, de onderdelen (elk een link naar zijn slide) en knoppen naar
+// de slides, de PDF en het cursusmateriaal.
 export async function writeCourseIndex({ outFile, title, description, author, date, decks }) {
-  const cards = decks.map(deck => {
-    const links = [
-      `<a href="./${deck.slug}/">Slides</a>`,
-      deck.hasNotesPage ? `<a href="./${deck.slug}/notes.html">Cursusmateriaal</a>` : '',
-      deck.hasPdf ? `<a href="./${deck.slug}/slides.pdf">PDF</a>` : '',
+  const withImages = decks.some(deck => deck.image)
+  const cards = decks.map((deck) => {
+    const href = `./${deck.slug}/`
+    const visual = deck.image
+      ? `<img src="./${escapeHtml(deck.slug)}/${escapeHtml(deck.image)}" alt="" loading="lazy">`
+      : `<span class="band">${escapeHtml(deck.label)}</span>`
+    const label = deck.image && deck.label ? `<span class="label">${escapeHtml(deck.label)}</span>` : ''
+    const outline = deck.outline?.length
+      ? `<ol>${deck.outline.map(part => `<li><a href="${href}${part.slide}/">${escapeHtml(part.title)}</a></li>`).join('')}</ol>`
+      : ''
+    const buttons = [
+      `<a class="button primary" href="${href}">Slides</a>`,
+      deck.hasPdf ? `<a class="button" href="${href}slides.pdf">PDF</a>` : '',
+      deck.hasNotesPage ? `<a class="button" href="${href}notes.html">Cursusmateriaal</a>` : '',
     ].filter(Boolean).join('')
-    return `<article class="card"><a class="title" href="./${deck.slug}/">${escapeHtml(deck.title)}</a><div class="links">${links}</div></article>`
+    return `<article>
+  <a class="visual" href="${href}" tabindex="-1" aria-hidden="true">${visual}</a>
+  <div class="text">
+    ${label}
+    <h2><a href="${href}">${escapeHtml(deck.title)}</a></h2>
+    ${deck.date ? `<p class="date">${escapeHtml(deck.date)}</p>` : ''}
+    ${outline}
+    <div class="foot"><span class="count">${deck.slideCount} slides</span><span class="buttons">${buttons}</span></div>
+  </div>
+</article>`
   }).join('\n')
   const meta = [author, date].filter(Boolean).map(escapeHtml).join(' · ')
   const html = `<!doctype html>
 <html lang="nl">
 <head>
-<meta charset="utf-8" />
-<meta name="viewport" content="width=device-width, initial-scale=1" />
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
 <title>${escapeHtml(title)}</title>
-<link rel="icon" href="./ap-theme/ap-logo-color.png" />
+${description ? `<meta name="description" content="${escapeHtml(description)}">` : ''}
+<link rel="icon" href="./ap-theme/ap-logo-color.png">
 <style>
-:root{--ap-red:#ad0f0a;--ap-dark:#404040;--ap-light:#e7e6e6;}
-*{box-sizing:border-box;}
-body{font-family:Arial,Helvetica,sans-serif;margin:0;color:var(--ap-dark);background:#fff;}
-header{background:var(--ap-red);color:white;padding:3rem 4rem;background-image:linear-gradient(rgba(173,15,10,.45),rgba(173,15,10,.45)),url('./ap-theme/ap-background.jpg');background-size:cover;background-position:center;}
-h1{font-size:2.6rem;margin:0;line-height:1.05}header p{margin:.6rem 0 0;opacity:.94;font-size:1.05rem;max-width:760px}
-.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(270px,1fr));gap:1rem;max-width:1080px;margin:2rem auto;padding:0 1rem}
-.card{display:flex;flex-direction:column;justify-content:space-between;gap:.8rem;border:1px solid #e1e1e1;padding:1.2rem;border-left:8px solid var(--ap-red);box-shadow:0 1px 2px rgba(0,0,0,.06)}
-.card:hover{background:#f8f8f8}.title{font-size:1.2rem;font-weight:700;color:var(--ap-dark);text-decoration:none}.title:hover{color:var(--ap-red)}
-.links{display:flex;gap:.55rem;flex-wrap:wrap}.links a{color:var(--ap-red);font-weight:700;text-decoration:none;border-bottom:1px solid rgba(173,15,10,.28)}.links a:hover{border-bottom-color:currentColor}
-@media (max-width:640px){header{padding:2rem 1rem}h1{font-size:2rem}}
+@font-face{font-family:"TeX Gyre Adventor";src:url("./ap-theme/fonts/texgyreadventor-regular.otf")}
+@font-face{font-family:"TeX Gyre Adventor";font-weight:700;src:url("./ap-theme/fonts/texgyreadventor-bold.otf")}
+@font-face{font-family:"Source Sans Pro";font-weight:600;src:url("./ap-theme/fonts/SourceSansPro-Semibold.otf")}
+:root{--ap-red:#ad0f0a;--ap-gray:#404040;--ap-text:#222;--ap-muted:#666;--ap-light:#e7e6e6}
+*{box-sizing:border-box}
+body{margin:0;font-family:"TeX Gyre Adventor","Century Gothic",Helvetica,sans-serif;color:var(--ap-text);background:#f2f2f2}
+a{color:inherit}
+header{color:#fff;padding:40px 48px 36px;background:var(--ap-red) url("./ap-theme/ap-background.jpg") center/cover}
+h1,h2,.band{font-family:"Source Sans Pro",Helvetica,sans-serif;font-weight:600;text-transform:uppercase}
+h1{margin:0;font-size:44px;line-height:1.05}
+header p{margin:10px 0 0;font-size:17px;max-width:820px;opacity:.95}
+main{display:grid;grid-template-columns:repeat(auto-fill,minmax(330px,1fr));gap:24px;max-width:1360px;margin:32px auto;padding:0 32px}
+article{display:flex;flex-direction:column;background:#fff;border-radius:10px;overflow:hidden;box-shadow:0 4px 16px rgba(0,0,0,.07)}
+article:hover{outline:3px solid var(--ap-red)}
+.visual{display:block;text-decoration:none;height:${withImages ? 170 : 110}px;background:var(--ap-red) url("./ap-theme/ap-background.jpg") center/cover}
+.visual img{display:block;width:100%;height:100%;object-fit:cover;background:var(--ap-light)}
+.band{display:flex;align-items:flex-end;height:100%;padding:14px 22px;color:#fff;font-size:32px;line-height:1}
+.text{display:flex;flex-direction:column;flex:1;padding:16px 22px 18px}
+.label{font-size:13px;font-weight:700;letter-spacing:.12em;text-transform:uppercase;color:var(--ap-red)}
+h2{margin:2px 0 4px;font-size:24px;line-height:1.15;color:var(--ap-gray);text-transform:none}
+h2 a{text-decoration:none}h2 a:hover{color:var(--ap-red)}
+.date{margin:0 0 6px;font-size:15px;font-weight:700;color:var(--ap-gray)}
+ol{list-style:none;counter-reset:part;margin:6px 0 12px;padding:0;font-size:15px;line-height:1.45}
+li{counter-increment:part;display:flex;gap:8px}
+li::before{content:counter(part);min-width:1.1em;font-weight:700;color:var(--ap-red)}
+li a{text-decoration:none}li a:hover{color:var(--ap-red);text-decoration:underline}
+.foot{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-top:auto;padding-top:8px}
+.count{font-size:13px;color:var(--ap-muted)}
+.buttons{display:flex;gap:6px;flex-wrap:wrap}
+.button{font-size:14px;font-weight:700;text-decoration:none;padding:5px 12px;border-radius:5px;border:2px solid var(--ap-red);color:var(--ap-red)}
+.button.primary{background:var(--ap-red);color:#fff}
+.button:hover{background:var(--ap-red);color:#fff}
+@media (max-width:640px){header{padding:28px 20px}h1{font-size:32px}main{padding:0 16px;margin:20px auto}}
 </style>
 </head>
 <body>
 <header><h1>${escapeHtml(title)}</h1>${description ? `<p>${escapeHtml(description)}</p>` : ''}${meta ? `<p>${meta}</p>` : ''}</header>
-<main class="grid">${cards}</main>
+<main>
+${cards}
+</main>
 </body>
-</html>`
+</html>
+`
   await fs.writeFile(outFile, html, 'utf8')
 }
 

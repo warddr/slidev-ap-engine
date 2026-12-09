@@ -16,7 +16,7 @@ import {
   writeNotesHtml,
   writeCourseIndex,
 } from './lib.mjs'
-import { loadCourse, prepareDeckWorkdir, renderDeck, deckEntry, normalizeNotesMode } from './course.mjs'
+import { loadCourse, prepareDeckWorkdir, renderDeck, deckEntry, normalizeNotesMode, overviewOf } from './course.mjs'
 
 const USAGE = `Gebruik: npm run build:course -- --course <vakrepo> [opties]
 
@@ -59,8 +59,9 @@ async function main() {
   await fse.emptyDir(outDir)
   const workRoot = path.join(engineRoot, '.slidev-work', slugify(config.title || path.basename(courseDir)))
 
-  // Favicon en achtergrond van index.html en notes.html, één keer per site.
+  // Favicon, achtergrond en letters van index.html en notes.html, één keer per site.
   await copyIfExists(path.join(engineRoot, 'theme', 'assets'), path.join(outDir, 'ap-theme'))
+  await copyIfExists(path.join(engineRoot, 'theme', 'fonts'), path.join(outDir, 'ap-theme', 'fonts'))
 
   const builtDecks = []
   for (const deck of decks) builtDecks.push(await buildDeck({ config, deck, workRoot }))
@@ -105,7 +106,14 @@ async function buildDeck({ config, deck, workRoot }) {
     await writeNotesHtml({ outFile: path.join(deckOut, 'notes.html'), deckTitle: deck.title, courseTitle: deck.course || config.title, notes: rendered.notes })
   }
 
-  return { slug: deck.slug, title: deck.title, hasNotesPage: rendered.hasNotesPage, hasPdf: !skipExport }
+  return {
+    slug: deck.slug,
+    ...overviewOf(deck),
+    outline: rendered.outline,
+    slideCount: rendered.slideCount,
+    hasNotesPage: rendered.hasNotesPage,
+    hasPdf: !skipExport,
+  }
 }
 
 // Bundelt Vite tijdens de export nog afhankelijkheden (lege cache, zoals in

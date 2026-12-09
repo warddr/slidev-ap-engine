@@ -118,6 +118,8 @@ Bovenaan `index.md`:
 ---
 title: "Les 2: MQTT"
 order: 2
+date: maandag 16 februari 2027
+image: images/broker.jpg
 ---
 
 # Eerste slide
@@ -127,8 +129,11 @@ order: 2
 |---|---|
 | `title` | titel van de les, op het titelblad en de vakpagina (met een `:` erin: tussen aanhalingstekens) |
 | `order` | volgorde op de vakpagina |
+| `date` | datum van de les, op de vakpagina |
+| `image` | foto op de vakpagina, naast het deck (`images/broker.jpg`) |
+| `label` | kort label op de vakpagina ("Les 2"); standaard uit de titel, zie [De vakpagina](#de-vakpagina) |
 | `slug` | adres van het deck (standaard de mapnaam) |
-| `course`, `author`, `date` | standaard die uit `course.yml` |
+| `course`, `author` | standaard die uit `course.yml` |
 | `aiLabel` | EU-icoon voor AI-inhoud rechtsboven op het titelblad: `modified`, `generated` of `ai` |
 | `notesMode` | wat er met de notities gebeurt, zie [Notities](#notities) |
 | `titlePage` | `false` = geen automatisch titelblad |
@@ -288,7 +293,7 @@ Het resultaat:
 
 ```text
 dist/mijn-vak/
-  index.html             # vakpagina: alle decks, met knoppen Slides, PDF, Notities
+  index.html             # vakpagina, zie hieronder
   les02-mqtt/
     index.html           # de presentatie
     1/ 2/ 3/ …           # rechtstreekse links naar een slide (…/les02-mqtt/5/)
@@ -297,6 +302,19 @@ dist/mijn-vak/
     notes.html           # bij notesMode external of inline
   ap-theme/  .nojekyll
 ```
+
+### De vakpagina
+
+`index.html` toont per deck een kaart, in de volgorde van `order`:
+
+- een foto (`image:` in de front matter), of een rode AP-band met het label;
+- het label en de titel: uit `Les 2 — MQTT` of `Les 2: MQTT` wordt label
+  *Les 2* en titel *MQTT* (of zet zelf `label:`);
+- de datum (`date:` van het deck, niet die van het vak);
+- de onderdelen: de tussentitels (`layout: section`), elk een link naar zijn
+  slide. Herhaalt de `#` van een tussentitel de naam van het vak, dan telt de
+  `##`; pauzes en "Vragen?" staan er niet bij;
+- het aantal slides en knoppen naar de slides, de PDF en het cursusmateriaal.
 
 ## Publiceren op GitHub Pages
 

@@ -25,7 +25,7 @@ import {
 } from './lib.mjs'
 
 // Front matter keys that only steer the engine; they never reach Slidev.
-const BUILD_KEYS = ['slug', 'order', 'notesMode', 'notes_mode', 'titlePage', 'title_page', 'publish', 'draft']
+const BUILD_KEYS = ['slug', 'order', 'notesMode', 'notes_mode', 'titlePage', 'title_page', 'publish', 'draft', 'image', 'label']
 
 // A deck in slides/<naam>/index.md takes its slug from the folder. In order of
 // preference: one folder has one deck, other .md files there are just files.
@@ -86,6 +86,7 @@ export async function loadCourse(courseDir, { includeDrafts = false } = {}) {
       order: numberOrDefault(deck.order ?? fm.order, index),
       author: deck.author || fm.author || parsed.author || '',
       date: deck.date || deck.apDate || fm.apDate || fm.date || parsed.date || '',
+      ownDate: deck.date || deck.apDate || fm.apDate || fm.date || '',
       notesMode,
       titlePage: deck.titlePage ?? deck.title_page ?? fm.titlePage ?? fm.title_page,
     })
@@ -251,7 +252,74 @@ export async function renderDeck({ config, deck, base, siteBase = base, notesMod
   if (unknownLanguages.size)
     console.warn(`[engine] ${deck.slug}: codeblok in een taal die Shiki niet kent (${[...unknownLanguages].join(', ')}), getoond als gewone tekst`)
   const placed = placeNotes(markdown, extracted.notes, notesMode)
-  return { ...placed, notesMode, hasNotesPage }
+  const outline = outlineOf(placed.markdown, [deck.course || config.title, deck.title])
+  return { ...placed, outline, notesMode, hasNotesPage }
+}
+
+// De onderdelen van een deck voor de vakpagina: de tussentitels (layout:
+// section), met het nummer van hun slide. De # van een tussentitel, of de ##
+// als er geen # is of als die enkel de naam van het vak of deck herhaalt
+// ("# Netwerken IoT / ## ARP"). Pauzes en "Vragen?" tellen niet mee.
+const NOT_IN_OUTLINE = /^(?:\p{Extended_Pictographic}\s*)*(?:(?:koffie)?pauze|break|vragen\s*\??|einde|bedankt)\s*[!.?]*$/iu
+export function outlineOf(markdown, skip = []) {
+  const same = new Set(skip.filter(Boolean).map(t => plainText(t).toLowerCase()))
+  const outline = []
+  let visible = 0
+  for (const slide of parseSync(markdown, 'deck.md').slides) {
+    if (slide.frontmatter?.disabled || slide.frontmatter?.hide) continue
+    visible++
+    if (slide.frontmatter?.layout !== 'section') continue
+    const heading = level => plainText(slide.content.match(new RegExp(`^${level}[ \\t]+(.+)$`, 'm'))?.[1] || '')
+    let title = heading('#')
+    if (!title || same.has(title.toLowerCase())) title = heading('##') || title
+    if (!title || NOT_IN_OUTLINE.test(title) || outline.at(-1)?.title === title) continue
+    outline.push({ title, slide: visible })
+  }
+  return outline
+}
+
+function plainText(text) {
+  return String(text)
+    .replace(/\[([^\]]*)\]\([^)]*\)/g, '$1')
+    .replace(/<[^>]+>/g, '')
+    .replace(/[*_`]/g, '')
+    .replace(/\s+/g, ' ')
+    .trim()
+}
+
+// Wat de vakpagina over een deck toont, naast de onderdelen: een label ("Les 2",
+// uit `label:` of uit een titel als "Les 2 — MQTT"), de titel zonder dat label,
+// een eigen datum (niet die van het vak) en een foto (`image:`, naast het deck).
+export function overviewOf(deck) {
+  const fm = deck.frontmatterObject || {}
+  let label = deck.label ?? fm.label
+  let title = deck.title
+  if (label === undefined) {
+    const dash = title.match(/^(.{1,25}?)\s+[—–]\s+(.+)$/)
+    const numbered = title.match(/^((?:les|hoofdstuk|week|labo|deel|module|sessie|dag|h)\s*\d+\w*)\s*[:—–-]\s+(.+)$/i)
+    const split = numbered || (dash && dash[1].split(/\s+/).length <= 3 ? dash : null)
+    if (split) [, label, title] = split
+  }
+  else if (label) {
+    const prefix = new RegExp(`^${String(label).replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\s*[:—–-]\\s+`, 'i')
+    title = title.replace(prefix, '')
+  }
+  title = title.charAt(0).toUpperCase() + title.slice(1)
+
+  let image = deck.image ?? fm.image
+  if (image && !/^(?:[a-z]+:)?\/\//i.test(image)) {
+    image = String(image).replace(/^\.?\//, '')
+    if (!existsSync(path.resolve(path.dirname(deck.absolute), image))) {
+      console.warn(`[engine] ${deck.slug}: image ${image} bestaat niet (naast ${deck.file}); de vakpagina toont geen foto`)
+      image = ''
+    }
+  }
+  return {
+    label: label ? String(label) : '',
+    title,
+    date: String(deck.ownDate || ''),
+    image: image || '',
+  }
 }
 
 export function normalizeNotesMode(value, source = '--notes-mode') {

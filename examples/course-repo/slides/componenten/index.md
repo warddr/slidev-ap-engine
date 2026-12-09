@@ -1,6 +1,7 @@
 ---
 title: Sjabloon — componenten
 order: 0
+image: media/golflengte.png
 notesMode: presenter
 aiLabel: modified
 ---
@@ -75,7 +76,8 @@ notesMode: presenter
 ---
 title: Les 2 — MQTT
 order: 2
-aiLabel: modified
+date: maandag 16 februari 2027
+image: images/broker.jpg
 ---
 ```
 
@@ -83,6 +85,7 @@ aiLabel: modified
 </Columns>
 
 - `order` bepaalt de volgorde op de vakpagina; de titelslide maakt de engine zelf
+- `image` en `date` staan op de kaart van de les op de vakpagina, met de tussentitels als inhoud
 
 ---
 

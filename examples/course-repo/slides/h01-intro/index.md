@@ -1,6 +1,7 @@
 ---
-title: Introductie
+title: "Les 1: introductie"
 order: 1
+date: maandag 9 februari 2027
 ---
 
 # Wat bouwen we?

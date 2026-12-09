@@ -6,7 +6,7 @@ import os from 'node:os'
 import path from 'node:path'
 import { after, describe, test } from 'node:test'
 import { checkOutDir, normalizeCodeLanguages, normalizeRevealClasses, splitFrontmatter, UserError } from '../scripts/lib.mjs'
-import { extractNotes, findDeckFiles, loadCourse, renderDeck } from '../scripts/course.mjs'
+import { extractNotes, findDeckFiles, loadCourse, outlineOf, overviewOf, renderDeck } from '../scripts/course.mjs'
 import { convertHugoDeck } from '../scripts/migrate-hugo-to-slidev.mjs'
 
 const tmp = await mkdtemp(path.join(os.tmpdir(), 'ap-engine-test-'))
@@ -119,6 +119,21 @@ describe('renderDeck', () => {
     const { markdown, slideCount } = await renderDeck({ config, deck: config.decks[0], base: '/a/', pdf: false })
     assert.equal(slideCount, 2)
     assert.match(markdown, /^---\n[\s\S]*layout: section[\s\S]*?\n---\n\n# Deel 1/)
+  })
+})
+
+describe('vakpagina', () => {
+  test('onderdelen: tussentitels met hun slide, zonder pauze en vragen', () => {
+    const md = '---\nlayout: cover\n---\n# Titel\n\n---\nlayout: section\n---\n\n# Vak\n## Deel **één**\n\n---\n\n# Gewoon\n\n---\nhide: true\n---\n\n# Verborgen\n\n---\nlayout: section\n---\n\n## ☕ Pauze\n\n---\nlayout: section\n---\n\n# Deel twee\n\n---\nlayout: section\n---\n\n# Vragen?\n'
+    assert.deepEqual(outlineOf(md, ['Vak']), [{ title: 'Deel één', slide: 2 }, { title: 'Deel twee', slide: 5 }])
+  })
+  test('label uit de titel of uit label:', () => {
+    const deck = (title, fm = {}) => overviewOf({ title, frontmatterObject: fm, absolute: '/x/index.md', slug: 'x' })
+    assert.deepEqual([deck('Les 2 — MQTT').label, deck('Les 2 — MQTT').title], ['Les 2', 'MQTT'])
+    assert.deepEqual([deck('Les 6: InfluxDB: data').label, deck('Les 6: InfluxDB: data').title], ['Les 6', 'InfluxDB: data'])
+    assert.deepEqual([deck('Extra — thuis op je Pi').label, deck('Extra — thuis op je Pi').title], ['Extra', 'Thuis op je Pi'])
+    assert.deepEqual([deck('Netwerklaag - labo').label, deck('Netwerklaag - labo').title], ['', 'Netwerklaag - labo'])
+    assert.deepEqual([deck('Week 3: Docker', { label: 'Week 3' }).title, deck('Docker', { label: 'Labo' }).label], ['Docker', 'Labo'])
   })
 })
 
