@@ -2,6 +2,8 @@ import fs from 'node:fs/promises'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { spawn } from 'node:child_process'
+import { existsSync, realpathSync } from 'node:fs'
+import { parseArgs as parseNodeArgs } from 'node:util'
 import fse from 'fs-extra'
 import MarkdownIt from 'markdown-it'
 // Dezelfde Shiki als Slidev (één versie in package-lock.json).
@@ -18,18 +20,36 @@ export function slugify(value) {
     .replace(/^-+|-+$/g, '') || 'slides'
 }
 
-export function parseArgs(argv) {
-  const out = {}
-  for (let i = 0; i < argv.length; i++) {
-    const arg = argv[i]
-    if (arg.startsWith('--')) {
-      const [key, inline] = arg.slice(2).split('=', 2)
-      if (inline !== undefined) out[key] = inline
-      else if (argv[i + 1] && !argv[i + 1].startsWith('--')) out[key] = argv[++i]
-      else out[key] = true
-    }
+// Een fout van wie de engine gebruikt (verkeerde map, ongeldige YAML, …): enkel
+// de boodschap tonen, geen stack trace.
+export class UserError extends Error {}
+
+export function runMain(main) {
+  main().catch((err) => {
+    if (err instanceof UserError) console.error(`\nFout: ${err.message}`)
+    else console.error(err)
+    process.exit(1)
+  })
+}
+
+// Opties van de commandolijn. Een onbekende optie (bv. --deck in plaats van
+// --decks) is een fout, geen stille gok. --help toont `usage`.
+export function readCli(argv, options, usage) {
+  let parsed
+  try {
+    parsed = parseNodeArgs({ args: argv, options: { ...options, help: { type: 'boolean', short: 'h' } }, strict: true, allowPositionals: false })
   }
-  return out
+  catch (err) {
+    const what = err.code === 'ERR_PARSE_ARGS_UNKNOWN_OPTION' ? 'onbekende optie'
+      : err.code === 'ERR_PARSE_ARGS_INVALID_OPTION_VALUE' ? 'optie zonder (geldige) waarde'
+        : err.code === 'ERR_PARSE_ARGS_UNEXPECTED_POSITIONAL' ? 'argument zonder optie ervoor' : 'ongeldige opties'
+    throw new UserError(`${what}: ${err.message.split('. ')[0]}\n\n${usage}`)
+  }
+  if (parsed.values.help) {
+    console.log(usage)
+    process.exit(0)
+  }
+  return parsed.values
 }
 
 export async function readTextIfExists(file) {
@@ -46,31 +66,45 @@ export async function copyIfExists(src, dest) {
   if (await fse.pathExists(src)) await fse.copy(src, dest, { overwrite: true })
 }
 
-export function run(cmd, args, options = {}) {
+// Slidev rechtstreeks met Node starten, zonder shell: zo werkt het ook op
+// Windows en met spaties in een pad ("OneDrive - AP Hogeschool").
+const slidevCli = path.join(engineRoot, 'node_modules', '@slidev', 'cli', 'bin', 'slidev.mjs')
+
+export function runSlidev(args, { cwd } = {}) {
+  if (!existsSync(slidevCli)) throw new UserError('Slidev is niet geïnstalleerd: voer eerst `npm ci` uit in de engine.')
   return new Promise((resolve, reject) => {
-    const child = spawn(cmd, args, {
-      stdio: 'inherit',
-      shell: process.platform === 'win32',
-      ...options,
-    })
+    const child = spawn(process.execPath, [slidevCli, ...args], { stdio: 'inherit', cwd })
     child.on('error', reject)
-    child.on('exit', code => {
+    child.on('exit', (code) => {
       if (code === 0) resolve()
-      else reject(new Error(`${cmd} ${args.join(' ')} exited with ${code}`))
+      else reject(new Error(`slidev ${args[0]} stopte met code ${code}`))
     })
   })
 }
 
-export function splitFrontmatter(source) {
-  // Ook bestanden met Windows-regeleindes (CRLF) of een BOM.
-  const normalized = source.replace(/^\uFEFF/, '').replace(/\r\n?/g, '\n')
-  if (!normalized.startsWith('---\n')) return { frontmatter: '', body: normalized }
-  const end = normalized.indexOf('\n---', 4)
-  if (end === -1) return { frontmatter: '', body: normalized }
-  return {
-    frontmatter: normalized.slice(4, end).trim(),
-    body: normalized.slice(end + 4).replace(/^\n/, '')
+// De uitvoermap wordt eerst leeggemaakt: weiger alles wat daarbij iets anders
+// dan een vorige build zou wissen (de vakrepo zelf, de engine, een map erboven,
+// een niet-lege map die geen build is).
+export async function checkOutDir(outDir, courseDir) {
+  const real = p => (existsSync(p) ? realpathSync(p) : path.resolve(p))
+  const out = real(outDir)
+  const inside = (child, parent) => child === parent || child.startsWith(parent.endsWith(path.sep) ? parent : parent + path.sep)
+  for (const [dir, what] of [[real(courseDir), 'de vakrepo'], [real(engineRoot), 'de engine']]) {
+    if (inside(dir, out)) throw new UserError(`--out ${outDir} zou ${what} wissen (${dir}). Kies een eigen map, bv. ${path.join(courseDir, 'dist')}.`)
   }
+  if (!existsSync(out)) return
+  const entries = await fs.readdir(out)
+  if (entries.length && !entries.includes('.nojekyll'))
+    throw new UserError(`--out ${outDir} is niet leeg en is geen eerdere build (geen .nojekyll). Kies een andere map of maak ze zelf leeg.`)
+}
+
+export function splitFrontmatter(source) {
+  // Ook bestanden met Windows-regeleindes (CRLF) of een BOM, en een lege
+  // front matter (---, meteen ---).
+  const normalized = String(source || '').replace(/^\uFEFF/, '').replace(/\r\n?/g, '\n')
+  const match = normalized.match(/^---[ \t]*\n(?:([\s\S]*?)\n)?---[ \t]*(?:\n|$)/)
+  if (!match) return { frontmatter: '', body: normalized }
+  return { frontmatter: (match[1] || '').trim(), body: normalized.slice(match[0].length) }
 }
 
 // Splits Markdown in stukken binnen en buiten ```/~~~-codeblokken.

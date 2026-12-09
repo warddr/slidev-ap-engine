@@ -20,53 +20,68 @@ import {
   injectFrontmatter,
   splitCodeFences,
   collapseBlankLines,
+  UserError,
 } from './lib.mjs'
 
 // Front matter keys that only steer the engine; they never reach Slidev.
 const BUILD_KEYS = ['slug', 'order', 'notesMode', 'notes_mode', 'titlePage', 'title_page', 'publish', 'draft']
 
-// A deck in slides/<naam>/index.md takes its slug from the folder.
-const FOLDER_ENTRY_NAMES = ['index', '_index', 'readme', 'slides']
+// A deck in slides/<naam>/index.md takes its slug from the folder. In order of
+// preference: one folder has one deck, other .md files there are just files.
+const FOLDER_ENTRY_NAMES = ['index', '_index', 'slides', 'readme']
 
-export const NOTES_MODES = ['external', 'presenter', 'inline']
+const NOTES_MODES = ['external', 'presenter', 'inline']
 
-export async function loadCourse(courseDir) {
+// Mappen van de vakrepo die voor elk deck meegaan (Slidev leest ze naast het deck).
+export const COURSE_DIRS = ['public', 'components', 'snippets', 'layouts', 'styles', 'setup']
+
+// includeDrafts: ook decks met `draft: true` / `publish: false` (voor de preview).
+export async function loadCourse(courseDir, { includeDrafts = false } = {}) {
+  if (!existsSync(courseDir) || !statSync(courseDir).isDirectory())
+    throw new UserError(`De vakrepo ${courseDir} bestaat niet. Geef het pad met --course.`)
   const raw = await readTextIfExists(path.join(courseDir, 'course.yml'))
-  const parsed = raw ? YAML.parse(raw) || {} : {}
+  const parsed = raw ? parseYamlObject(raw, 'course.yml') : {}
+  if (parsed.notesMode || parsed.notes_mode) normalizeNotesMode(parsed.notesMode || parsed.notes_mode, 'course.yml')
 
   // course.yml is optional. Prefer metadata in each slide deck's Markdown front matter.
-  // When no decks are listed in course.yml, every slides/**/*.md file becomes a deck.
+  // When no decks are listed in course.yml, every deck under slides/ is found.
   let decks = Array.isArray(parsed.decks) && parsed.decks.length ? parsed.decks : []
   if (!decks.length) {
-    const files = await fg('slides/**/*.md', { cwd: courseDir })
-    decks = files.sort().map(file => ({ file }))
+    if (!existsSync(path.join(courseDir, 'slides')))
+      throw new UserError(`Geen map slides/ in ${courseDir}. Zet elk deck in slides/<naam>/index.md (zie examples/course-repo).`)
+    decks = findDeckFiles(await fg('slides/**/*.md', { cwd: courseDir })).map(file => ({ file }))
   }
 
   const normalized = []
   for (const [index, deck] of decks.entries()) {
     const file = deck.file || deck.path
-    if (!file) throw new Error('Each deck needs a file property when you list decks in course.yml')
+    if (!file) throw new UserError('course.yml: elk deck onder decks: heeft een file: nodig (bv. file: slides/les01/index.md).')
     const absolute = path.resolve(courseDir, file)
+    if (!existsSync(absolute)) throw new UserError(`course.yml noemt ${file}, maar dat bestand bestaat niet.`)
     const { frontmatter, body } = splitFrontmatter(await fs.readFile(absolute, 'utf8'))
     const fm = parseYamlObject(frontmatter, file)
 
-    if (fm.publish === false || fm.draft === true || deck.publish === false || deck.draft === true) continue
+    const draft = fm.publish === false || fm.draft === true || deck.publish === false || deck.draft === true
+    if (draft && !includeDrafts) continue
 
     const name = path.basename(file, '.md')
     const defaultSlug = isFolderEntry(file) ? path.basename(path.dirname(absolute)) : name
+    const notesMode = deck.notesMode || deck.notes_mode || fm.notesMode || fm.notes_mode
+    if (notesMode) normalizeNotesMode(notesMode, file)
 
     normalized.push({
       ...deck,
       file,
       absolute,
+      draft,
       frontmatterObject: fm,
-      title: deck.title || fm.title || firstHeading(body) || name,
+      title: deck.title || fm.title || firstHeading(body) || defaultSlug,
       course: deck.course || fm.course || fm.subject || parsed.course || parsed.title || '',
       slug: slugify(deck.slug || fm.slug || defaultSlug),
       order: numberOrDefault(deck.order ?? fm.order, index),
       author: deck.author || fm.author || parsed.author || '',
       date: deck.date || deck.apDate || fm.apDate || fm.date || parsed.date || '',
-      notesMode: deck.notesMode || deck.notes_mode || fm.notesMode || fm.notes_mode,
+      notesMode,
       titlePage: deck.titlePage ?? deck.title_page ?? fm.titlePage ?? fm.title_page,
     })
   }
@@ -80,7 +95,7 @@ export async function loadCourse(courseDir) {
   }
 
   if (!normalized.length) {
-    throw new Error(`No decks found. Add Markdown files under ${path.join(courseDir, 'slides')} or list decks in course.yml.`)
+    throw new UserError(`Geen decks gevonden in ${path.join(courseDir, 'slides')}${includeDrafts ? '' : ' (decks met draft: true tellen niet mee)'}. Zet elk deck in slides/<naam>/index.md.`)
   }
 
   const firstDeck = normalized[0]
@@ -110,7 +125,7 @@ export async function prepareDeckWorkdir({ config, deck, workDir, themeAssets = 
   await fse.ensureDir(path.join(workDir, 'public'))
 
   if (themeAssets) await copyIfExists(path.join(engineRoot, 'theme', 'assets'), path.join(workDir, 'public', 'ap-theme'))
-  for (const dir of ['public', 'components', 'snippets', 'layouts', 'styles', 'setup']) {
+  for (const dir of COURSE_DIRS) {
     await copyIfExists(path.join(courseDir, dir), path.join(workDir, dir))
   }
   await syncDeckAssets({ deck, workDir })
@@ -151,6 +166,31 @@ function isFolderEntry(file) {
   return FOLDER_ENTRY_NAMES.includes(path.basename(file, '.md').toLowerCase())
 }
 
+// Elk slides/**/*.md is een deck, behalve slides/README.md en andere
+// .md-bestanden in (of onder) een deckmap: slides/les02/opdracht.md hoort bij
+// het deck les02. Heeft een
+// map meer dan één ingang (index.md én README.md), dan telt de eerste uit
+// FOLDER_ENTRY_NAMES.
+export function findDeckFiles(files) {
+  const posix = files.map(f => f.split(path.sep).join('/')).sort()
+  const entryOf = new Map()
+  for (const name of FOLDER_ENTRY_NAMES) {
+    for (const file of posix) {
+      const dir = path.posix.dirname(file)
+      if (dir !== 'slides' && path.posix.basename(file, '.md').toLowerCase() === name && !entryOf.has(dir)) entryOf.set(dir, file)
+    }
+  }
+  return posix.filter((file) => {
+    const dir = path.posix.dirname(file)
+    if (dir === 'slides' && path.posix.basename(file).toLowerCase() === 'readme.md') return false // uitleg, geen deck
+    if (entryOf.has(dir)) return entryOf.get(dir) === file
+    // onder een deckmap (slides/les02/extra/x.md) is het geen deck
+    for (let d = path.posix.dirname(dir); d !== 'slides' && d !== '.'; d = path.posix.dirname(d))
+      if (entryOf.has(d)) return false
+    return true
+  })
+}
+
 function isDeckFolder(dir) {
   return statSync(dir).isDirectory() && FOLDER_ENTRY_NAMES.some(name => existsSync(path.join(dir, `${name}.md`)))
 }
@@ -165,7 +205,19 @@ export async function renderDeck({ config, deck, base, siteBase = base, notesMod
   const extracted = extractNotes(body)
   let content = extracted.text
 
-  const addTitlePage = deck.titlePage === false ? false : config.titlePage !== false
+  const addTitlePage = (deck.titlePage ?? config.titlePage) !== false
+  let firstSlide = {}
+  if (!addTitlePage) {
+    // Zonder titelblad is de front matter van de eerste slide (---
+    // layout: section ---) die van het document: anders maakt Slidev er een
+    // lege eerste slide van.
+    const lead = splitFrontmatter(content.replace(/^\s+/, ''))
+    const parsed = lead.frontmatter ? safeYaml(lead.frontmatter) : null
+    if (parsed) {
+      firstSlide = parsed
+      content = lead.body
+    }
+  }
   if (addTitlePage) {
     // Notes before the first slide belong to the generated title page.
     const lead = content.match(/^\s*((?:@@AP_NOTE_\d+@@\s*)+)/)
@@ -180,6 +232,7 @@ export async function renderDeck({ config, deck, base, siteBase = base, notesMod
   const hasNotesPage = notesMode !== 'presenter' && extracted.notes.length > 0
   const headmatter = buildHeadmatter(config, deck, {
     addTitlePage,
+    firstSlide,
     pdfUrl: pdf ? `${base}slides.pdf` : '',
     notesUrl: hasNotesPage ? `${base}notes.html` : '',
     faviconUrl: `${siteBase}ap-theme/ap-logo-color.png`,
@@ -193,25 +246,46 @@ export async function renderDeck({ config, deck, base, siteBase = base, notesMod
   return { ...placed, notesMode, hasNotesPage }
 }
 
-export function normalizeNotesMode(value) {
+export function normalizeNotesMode(value, source = '--notes-mode') {
   const mode = String(value || 'external').toLowerCase().trim()
   if (NOTES_MODES.includes(mode)) return mode
-  throw new Error(`Unknown notes mode "${value}". Use external, presenter, or inline.`)
+  throw new UserError(`${source}: notesMode "${value}" bestaat niet. Kies external, presenter of inline.`)
 }
 
 // Replaces every note block by a placeholder line, so the slide it belongs to
 // can be looked up later with Slidev's own parser.
-function extractNotes(markdown) {
+export function extractNotes(markdown) {
   const notes = []
-  const placeholder = (_, inner) => {
+  const placeholder = (inner) => {
     notes.push(inner.trim())
-    return `\n@@AP_NOTE_${notes.length - 1}@@\n`
+    return `@@AP_NOTE_${notes.length - 1}@@`
   }
-  // Codeblokken blijven ongemoeid: een voorbeeld van :::notes in code is geen note.
-  const text = splitCodeFences(String(markdown || ''))
+  // :::notes … ::: regel per regel: een codeblok in een note hoort bij de note,
+  // en een :::notes in een codevoorbeeld is geen note.
+  const out = []
+  let fence = null
+  let note = null
+  for (const line of String(markdown || '').split('\n')) {
+    const marker = line.match(/^\s*(`{3,}|~{3,})/)
+    if (marker && !fence) fence = marker[1]
+    else if (marker && fence && marker[1][0] === fence[0] && marker[1].length >= fence.length && !line.trim().slice(marker[1].length)) fence = null
+    else if (!fence && note === null && /^:::\s*(?:notes?|course-note)\s*$/.test(line)) {
+      note = []
+      continue
+    }
+    else if (!fence && note !== null && /^:::\s*$/.test(line)) {
+      out.push('', placeholder(note.join('\n')), '')
+      note = null
+      continue
+    }
+    if (note !== null) note.push(line)
+    else out.push(line)
+  }
+  if (note !== null) out.push(':::notes', ...note) // niet afgesloten: laten staan zoals het was
+  // {{% note %}} … {{% /note %}} uit de Hugo-decks, buiten codeblokken.
+  const text = splitCodeFences(out.join('\n'))
     .map(part => part.code ? part.text : part.text
-      .replace(/\{\{%\s*note\s*%\}\}([\s\S]*?)\{\{%\s*\/note\s*%\}\}/g, placeholder)
-      .replace(/^:::\s*(?:notes?|course-note)\s*\n([\s\S]*?)\n:::[ \t]*$/gm, placeholder))
+      .replace(/\{\{%\s*note\s*%\}\}([\s\S]*?)\{\{%\s*\/note\s*%\}\}/g, (_, inner) => `\n${placeholder(inner)}\n`))
     .join('')
   return { text, notes }
 }
@@ -265,7 +339,7 @@ function renderNoteHtml(noteMarkdown) {
   return `<div class="ap-course-note">\n<div class="ap-course-note__title">Cursusmateriaal</div>\n<div class="ap-course-note__body">\n${html}\n</div>\n</div>`
 }
 
-function buildHeadmatter(config, deck, { addTitlePage, pdfUrl, notesUrl, faviconUrl }) {
+function buildHeadmatter(config, deck, { addTitlePage, firstSlide = {}, pdfUrl, notesUrl, faviconUrl }) {
   const course = deck.course || config.title
   const base = {
     theme: 'slidev-theme-ap',
@@ -288,7 +362,7 @@ function buildHeadmatter(config, deck, { addTitlePage, pdfUrl, notesUrl, favicon
   const original = { ...deck.frontmatterObject }
   for (const key of BUILD_KEYS) delete original[key]
 
-  const merged = stripEmpty({ ...base, ...config.headmatter, ...original })
+  const merged = stripEmpty({ ...base, ...config.headmatter, ...original, ...firstSlide })
 
   // When the AP title page is generated, it is the first Slidev slide.
   // Its layout must therefore live in the document front matter.
@@ -329,8 +403,20 @@ function parseYamlObject(frontmatter, file) {
   try {
     const parsed = YAML.parse(frontmatter)
     return parsed && typeof parsed === 'object' && !Array.isArray(parsed) ? parsed : {}
-  } catch (err) {
-    throw new Error(`Invalid YAML front matter in ${file}: ${err.message}`)
+  }
+  catch (err) {
+    throw new UserError(`Ongeldige YAML in ${file}: ${err.message.split('\n')[0]}\nTip: een waarde met een dubbelpunt tussen aanhalingstekens, bv. title: "Les 2: MQTT".`)
+  }
+}
+
+// Een YAML-object, of null als de tekst geen (geldig) object is.
+function safeYaml(text) {
+  try {
+    const parsed = YAML.parse(text)
+    return parsed && typeof parsed === 'object' && !Array.isArray(parsed) ? parsed : null
+  }
+  catch {
+    return null
   }
 }
 

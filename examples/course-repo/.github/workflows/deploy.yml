@@ -13,8 +13,7 @@ permissions:
 jobs:
   publish:
     uses: warddr/slidev-ap-engine/.github/workflows/build-slidev-course.yml@main
-    with:
-      engine-repository: warddr/slidev-ap-engine
-      engine-ref: main
-      # Gebruik '/' voor een custom domain op de root.
-      # base-path: '/'
+    # Optioneel:
+    # with:
+    #   base-path: /mijn-pad/   # standaard: het pad dat GitHub Pages geeft
+    #   skip-export: true       # geen PDF's (sneller, om te testen)

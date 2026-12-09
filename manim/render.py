@@ -11,12 +11,11 @@ van het deckbestand (slides/<deck>.md). Naast het deck komen in media/:
 <naam>.mp4 (de video), <naam>.json (waar elke stap eindigt) en <naam>.png (het
 laatste beeld, voor de PDF). Commit die drie: de build van het vak rendert niets.
 Op het einde toont het script de regel voor de slide: <Manim name="…" :steps="…" />.
-Eén render tegelijk (slot op manim/.media/render.lock).
+Eén render tegelijk (slot op manim/.media/render.lock; niet op Windows).
 """
 from __future__ import annotations
 
 import argparse
-import fcntl
 import json
 import os
 import re
@@ -24,6 +23,11 @@ import shutil
 import subprocess
 import sys
 from pathlib import Path
+
+try:
+    import fcntl  # Linux/macOS: één render tegelijk
+except ImportError:  # Windows: geen slot
+    fcntl = None
 
 MANIM = Path(__file__).resolve().parent
 MEDIA = MANIM / ".media"
@@ -73,6 +77,8 @@ def main():
     ap.add_argument("--open", action="store_true", help="open de video na het renderen")
     a = ap.parse_args()
 
+    if not shutil.which("ffmpeg"):
+        sys.exit("ffmpeg niet gevonden: installeer het en zet het in het PATH (zie de README, Animaties)")
     file = user_path(a.file)
     if not file.exists():
         sys.exit(f"niet gevonden: {file}")
@@ -96,11 +102,12 @@ def main():
                                                         os.environ.get("PYTHONPATH")])))
 
     with open(MEDIA / "render.lock", "w") as lock:
-        try:
-            fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
-        except BlockingIOError:
-            print("er loopt al een render, ik wacht…", flush=True)
-            fcntl.flock(lock, fcntl.LOCK_EX)
+        if fcntl:
+            try:
+                fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            except BlockingIOError:
+                print("er loopt al een render, ik wacht…", flush=True)
+                fcntl.flock(lock, fcntl.LOCK_EX)
         video_dir = MEDIA / "videos" / name
         shutil.rmtree(video_dir, ignore_errors=True)  # anders kan een oude render van een andere kwaliteit blijven liggen
         cmd = [sys.executable, "-m", "manim", "render", str(file), scene, "--media_dir", str(MEDIA), "-r", resolution,
@@ -136,8 +143,9 @@ def main():
 
     print(f'\nIn de slide:\n\n<Manim name="{name}" :steps="{info["steps"]}" />\n')
     if a.open:
-        opener = shutil.which("xdg-open") or shutil.which("open")
-        if opener:
+        if sys.platform == "win32":
+            os.startfile(video)
+        elif opener := shutil.which("xdg-open") or shutil.which("open"):
             subprocess.Popen([opener, str(video)], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
 
 

@@ -4,6 +4,7 @@ name: Test engine
 # een kapotte build op vóór een vakrepo er last van heeft.
 on:
   push:
+    branches: [main]
   pull_request:
   workflow_dispatch:
 
@@ -20,6 +21,8 @@ jobs:
           node-version: "24"
           cache: npm
       - run: npm ci
+      - name: Unit tests
+        run: npm test
       - run: npx playwright install --with-deps chromium
       - name: Build example course
         run: node scripts/build-course.mjs --course examples/course-repo --out site --base /slidev-ap-engine/

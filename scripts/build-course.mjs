@@ -1,39 +1,65 @@
 #!/usr/bin/env node
+// Bouwt een vak: per deck een Slidev-site (+ PDF en notes.html) en een vakpagina.
+import { existsSync } from 'node:fs'
 import fs from 'node:fs/promises'
 import path from 'node:path'
 import fse from 'fs-extra'
 import {
   engineRoot,
-  parseArgs,
+  checkOutDir,
   copyIfExists,
-  run,
+  readCli,
+  runMain,
+  runSlidev,
   slugify,
+  UserError,
   writeNotesHtml,
   writeCourseIndex,
 } from './lib.mjs'
-import { loadCourse, prepareDeckWorkdir, renderDeck, deckEntry } from './course.mjs'
+import { loadCourse, prepareDeckWorkdir, renderDeck, deckEntry, normalizeNotesMode } from './course.mjs'
 
-const args = parseArgs(process.argv.slice(2))
-const courseDir = path.resolve(args.course || process.cwd())
-const outDir = path.resolve(args.out || path.join(courseDir, 'dist'))
-const baseRoot = normalizeBase(args.base || '/')
-const skipExport = Boolean(args['skip-export'])
-const notesModeArg = args['notes-mode'] || args.notesMode
-// Only build these decks (comma separated slugs), e.g. --decks les02-mqtt
-const onlyDecks = typeof args.decks === 'string' ? args.decks.split(',').map(s => s.trim()) : null
+const USAGE = `Gebruik: npm run build:course -- --course <vakrepo> [opties]
 
-const slidevBin = path.join(engineRoot, 'node_modules', '.bin', process.platform === 'win32' ? 'slidev.cmd' : 'slidev')
+  --course <map>        de vakrepo (standaard: de huidige map)
+  --out <map>           uitvoer (standaard: <vakrepo>/dist); wordt eerst leeggemaakt
+  --base <pad>          URL-pad van de site, bv. /mijn-vak/ (standaard: /)
+  --decks <a,b>         enkel deze decks (slugs, met komma's)
+  --skip-export         geen PDF's (veel sneller)
+  --notes-mode <modus>  external, presenter of inline voor deze build
+  -h, --help            deze uitleg`
+
+let courseDir, outDir, baseRoot, skipExport, notesModeArg, onlyDecks
 
 async function main() {
-  await fse.ensureDir(outDir)
-  await fse.emptyDir(outDir)
+  const args = readCli(process.argv.slice(2), {
+    'course': { type: 'string' },
+    'out': { type: 'string' },
+    'base': { type: 'string' },
+    'decks': { type: 'string' },
+    'skip-export': { type: 'boolean' },
+    'notes-mode': { type: 'string' },
+  }, USAGE)
+  courseDir = path.resolve(args.course || process.cwd())
+  outDir = path.resolve(args.out || path.join(courseDir, 'dist'))
+  baseRoot = normalizeBase(args.base || '/')
+  skipExport = Boolean(args['skip-export'])
+  notesModeArg = args['notes-mode'] ? normalizeNotesMode(args['notes-mode']) : undefined
+  onlyDecks = args.decks ? args.decks.split(',').map(s => s.trim()).filter(Boolean) : null
 
+  // Eerst alles nakijken, pas dan iets wissen.
   const config = await loadCourse(courseDir)
-  const decks = onlyDecks ? config.decks.filter(d => onlyDecks.includes(d.slug)) : config.decks
-  if (onlyDecks && !decks.length) throw new Error(`Geen deck gevonden voor --decks ${onlyDecks.join(',')}`)
+  let decks = config.decks
+  if (onlyDecks) {
+    const unknown = onlyDecks.filter(slug => !decks.some(d => d.slug === slug))
+    if (unknown.length) throw new UserError(`Geen deck ${unknown.join(', ')}. Decks van dit vak: ${decks.map(d => d.slug).join(', ')}`)
+    decks = decks.filter(d => onlyDecks.includes(d.slug))
+  }
+  if (!skipExport) await checkChromium()
+  await checkOutDir(outDir, courseDir)
+  await fse.emptyDir(outDir)
   const workRoot = path.join(engineRoot, '.slidev-work', slugify(config.title || path.basename(courseDir)))
 
-  // Favicon and background of index.html and notes.html, once for the site.
+  // Favicon en achtergrond van index.html en notes.html, één keer per site.
   await copyIfExists(path.join(engineRoot, 'theme', 'assets'), path.join(outDir, 'ap-theme'))
 
   const builtDecks = []
@@ -47,14 +73,14 @@ async function main() {
     date: config.date,
     decks: builtDecks,
   })
-  // GitHub Pages runs Jekyll on the artifact unless told otherwise; Jekyll
-  // drops folders that start with an underscore.
+  // GitHub Pages draait anders Jekyll op de site, en Jekyll laat mappen die
+  // met een _ beginnen weg. Ook het teken voor checkOutDir: dit is een build.
   await fs.writeFile(path.join(outDir, '.nojekyll'), '')
-  console.log(`\nDone. Course generated in ${outDir}`)
+  console.log(`\nKlaar: ${outDir}`)
 }
 
 async function buildDeck({ config, deck, workRoot }) {
-  console.log(`\n=== Building ${deck.slug}: ${deck.title} ===`)
+  console.log(`\n=== ${deck.slug}: ${deck.title} ===`)
   const workDir = path.join(workRoot, deck.slug)
   await prepareDeckWorkdir({ config, deck, workDir })
 
@@ -64,16 +90,13 @@ async function buildDeck({ config, deck, workRoot }) {
   await fs.writeFile(entry, rendered.markdown, 'utf8')
 
   const deckOut = path.join(outDir, deck.slug)
-  await fse.ensureDir(deckOut)
   await fse.emptyDir(deckOut)
 
-  await run(slidevBin, ['build', entry, '--out', deckOut, '--base', deckBase], { cwd: workDir })
+  await runSlidev(['build', entry, '--out', deckOut, '--base', deckBase], { cwd: workDir })
 
-  // Slidev uses client-side routing like /2, /3, ... after the app has loaded.
-  // On static hosting, directly opening /2 would normally 404 because there is
-  // no physical file at that path. Create small route fallbacks by copying the
-  // built index.html into /<slide>/index.html for every visible slide.
-  // This keeps links from notes.html and course text shareable on GitHub Pages.
+  // Slidev navigeert in de browser naar /2, /3, … Op een statische server
+  // (GitHub Pages) geeft een rechtstreekse link naar /2 anders een 404: per
+  // slide een kopie van index.html, zodat links uit notes.html en cursustekst werken.
   await writeSlideRouteFallbacks(deckOut, rendered.slideCount)
 
   if (!skipExport) await exportPdf({ entry, workDir, pdf: path.join(deckOut, 'slides.pdf'), slideCount: rendered.slideCount })
@@ -91,18 +114,27 @@ async function buildDeck({ config, deck, workRoot }) {
 // dan nog eens, met een warme cache. Nooit een lege PDF publiceren.
 async function exportPdf({ entry, workDir, pdf, slideCount }) {
   const minimum = slideCount * 1024
-  for (let attempt = 1; attempt <= 3; attempt++) {
-    await run(slidevBin, ['export', entry, '--output', pdf, '--timeout', '120000'], { cwd: workDir })
+  const attempts = 3
+  for (let attempt = 1; attempt <= attempts; attempt++) {
+    await runSlidev(['export', entry, '--output', pdf, '--timeout', '120000'], { cwd: workDir })
     const { size } = await fs.stat(pdf)
     if (size >= minimum) return
-    console.warn(`\n[build] ${path.relative(outDir, pdf)} lijkt leeg (${size} bytes voor ${slideCount} slides), poging ${attempt + 1}`)
+    if (attempt < attempts)
+      console.warn(`\n[build] ${path.relative(outDir, pdf)} lijkt leeg (${size} bytes voor ${slideCount} slides), poging ${attempt + 1} van ${attempts}`)
   }
-  throw new Error(`De PDF-export van ${path.relative(outDir, pdf)} bleef leeg.`)
+  throw new Error(`De PDF-export van ${path.relative(outDir, pdf)} bleef leeg, ook na ${attempts} pogingen.`)
+}
+
+// Chromium voor de PDF-export: zonder, faalt de build pas na het eerste deck.
+async function checkChromium() {
+  const { chromium } = await import('playwright-chromium')
+  if (!existsSync(chromium.executablePath()))
+    throw new UserError('Chromium voor de PDF-export ontbreekt: voer `npx playwright install chromium` uit in de engine, of bouw zonder PDF\'s met --skip-export.')
 }
 
 async function writeSlideRouteFallbacks(deckOut, slideCount) {
   const indexHtml = await fs.readFile(path.join(deckOut, 'index.html'), 'utf8')
-  // /<n>/ for links to a slide, presenter/<n>/ for the presenter view (S).
+  // /<n>/ voor links naar een slide, presenter/<n>/ voor de sprekersweergave (S).
   for (const prefix of ['', 'presenter']) {
     for (let i = 1; i <= slideCount; i++) {
       const dir = path.join(deckOut, prefix, String(i))
@@ -114,12 +146,12 @@ async function writeSlideRouteFallbacks(deckOut, slideCount) {
 
 function normalizeBase(value) {
   let base = String(value || '/').trim()
+  // Git Bash op Windows maakt van /mijn-vak/ een pad als C:/Program Files/Git/mijn-vak/.
+  if (base.includes(':'))
+    throw new UserError(`--base ${base} is geen URL-pad. In Git Bash: schrijf --base mijn-vak (zonder / vooraan), de engine zet de schuine strepen zelf.`)
   if (!base.startsWith('/')) base = '/' + base
   if (!base.endsWith('/')) base += '/'
   return base
 }
 
-main().catch(err => {
-  console.error(err)
-  process.exit(1)
-})
+runMain(main)

@@ -9,13 +9,22 @@
 //   npm run migrate:hugo -- --input ../cursus/site/content/vak --output ../cursus-vak/slides
 //
 // Afbeeldingen, audio, ... naast het deck worden mee gekopieerd. Wat niet
-// automatisch kan, verschijnt als waarschuwing met het slidenummer.
+// automatisch kan, verschijnt als waarschuwing met het slidenummer. Een deck
+// dat al bestaat, wordt enkel overschreven met --force.
+import { existsSync, realpathSync } from 'node:fs'
 import fs from 'node:fs/promises'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import YAML from 'yaml'
 import fse from 'fs-extra'
-import { parseArgs, splitCodeFences, collapseBlankLines } from './lib.mjs'
+import { readCli, runMain, splitCodeFences, collapseBlankLines, UserError } from './lib.mjs'
+
+const USAGE = `Gebruik: npm run migrate:hugo -- --input <deck/_index.md | vakmap> --output <slides/deck/index.md | slides> [--force]
+
+  --input <pad>    één reveal-hugo-deck (_index.md) of een vakmap met zulke decks
+  --output <pad>   het nieuwe deck (index.md) of de map slides/ van de vakrepo
+  --force          bestaande decks overschrijven
+  -h, --help       deze uitleg`
 
 // Front matter-sleutels van Hugo/reveal-hugo die in Slidev geen betekenis hebben.
 const DROP_KEYS = ['outputs', 'type', 'reveal_hugo', 'build', 'layout', 'weight', 'ai_label', 'title', 'draft']
@@ -117,7 +126,7 @@ function assemble(frontmatter, slides) {
 }
 
 function splitHugoFrontmatter(source) {
-  const text = source.replace(/^﻿/, '').replace(/\r\n/g, '\n')
+  const text = source.replace(/^\uFEFF/, '').replace(/\r\n?/g, '\n')
   let match = text.match(/^\+\+\+\n([\s\S]*?)\n\+\+\+\n?/)
   if (match) return { meta: parseSimpleToml(match[1]), body: text.slice(match[0].length) }
   match = text.match(/^---\n([\s\S]*?)\n---\n?/)
@@ -140,9 +149,24 @@ function parseSimpleToml(toml) {
     }
     const kv = trimmed.match(/^([A-Za-z0-9_-]+)\s*=\s*(.+)$/)
     if (!kv) continue
-    target[kv[1]] = parseTomlValue(kv[2].replace(/\s+#.*$/, '').trim())
+    target[kv[1]] = parseTomlValue(stripTomlComment(kv[2]).trim())
   }
   return result
+}
+
+// Een # na de waarde is commentaar, een # binnen aanhalingstekens niet:
+// title = "Les 3 #linux" # opmerking
+function stripTomlComment(raw) {
+  const quote = raw.trimStart()[0]
+  if (quote === '"' || quote === "'") {
+    const start = raw.indexOf(quote)
+    for (let i = start + 1; i < raw.length; i++) {
+      if (quote === '"' && raw[i] === '\\') { i++; continue }
+      if (raw[i] === quote) return raw.slice(0, i + 1)
+    }
+    return raw
+  }
+  return raw.replace(/\s+#.*$/, '')
 }
 
 function parseTomlValue(raw) {
@@ -382,31 +406,37 @@ function promoteHeadings(text) {
   return parts.map(part => part.code ? part.text : part.text.replace(/^#(#{1,5}\s)/gm, '$1')).join('')
 }
 
-async function convertFile(input, output, { copyAssets = true } = {}) {
+async function convertFile(input, output, { force = false } = {}) {
+  if (existsSync(output) && !force) {
+    console.warn(`Overgeslagen: ${output} bestaat al (--force om te overschrijven)`)
+    return
+  }
   const source = await fs.readFile(input, 'utf8')
   const { markdown, warnings } = convertHugoDeck(source, { file: path.relative(process.cwd(), input) })
   await fse.ensureDir(path.dirname(output))
   await fs.writeFile(output, markdown, 'utf8')
-  if (copyAssets) {
-    const dir = path.dirname(input)
-    for (const entry of await fs.readdir(dir, { withFileTypes: true })) {
-      if (entry.isDirectory()) await fse.copy(path.join(dir, entry.name), path.join(path.dirname(output), entry.name))
-    }
+  // Alles naast het deck (images/, audio/, een foto naast _index.md), behalve
+  // de Markdown van Hugo zelf.
+  const dir = path.dirname(input)
+  for (const entry of await fs.readdir(dir, { withFileTypes: true })) {
+    if (entry.isFile() && entry.name.endsWith('.md')) continue
+    await fse.copy(path.join(dir, entry.name), path.join(path.dirname(output), entry.name))
   }
-  console.log(`Converted ${input} -> ${output}`)
+  console.log(`Omgezet: ${input} -> ${output}`)
   for (const w of warnings) console.warn(`  ! ${w}`)
 }
 
 async function main() {
-  const args = parseArgs(process.argv.slice(2))
-  const input = args.input || args.i
-  const output = args.output || args.o
-  if (!input || !output) {
-    console.error('Usage: npm run migrate:hugo -- --input <deck/_index.md | vakmap> --output <slides/deck/index.md | slides>')
-    process.exit(1)
-  }
+  const args = readCli(process.argv.slice(2), {
+    input: { type: 'string', short: 'i' },
+    output: { type: 'string', short: 'o' },
+    force: { type: 'boolean' },
+  }, USAGE)
+  const { input, output, force } = args
+  if (!input || !output) throw new UserError(`--input en --output zijn nodig.\n\n${USAGE}`)
+  if (!existsSync(input)) throw new UserError(`${input} bestaat niet.`)
   const stat = await fs.stat(input)
-  if (!stat.isDirectory()) return convertFile(input, output)
+  if (!stat.isDirectory()) return convertFile(input, output, { force })
 
   // Een vakmap: elke submap waarvan _index.md een reveal-deck is.
   for (const entry of (await fs.readdir(input, { withFileTypes: true })).sort((a, b) => a.name.localeCompare(b.name))) {
@@ -414,13 +444,11 @@ async function main() {
     const deck = path.join(input, entry.name, '_index.md')
     const text = await fs.readFile(deck, 'utf8').catch(() => null)
     if (!text || !/outputs\s*=\s*\[\s*["']Reveal["']/.test(text)) continue
-    await convertFile(deck, path.join(output, entry.name, 'index.md'))
+    await convertFile(deck, path.join(output, entry.name, 'index.md'), { force })
   }
 }
 
-if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
-  main().catch(err => {
-    console.error(err)
-    process.exit(1)
-  })
-}
+// Enkel als script gestart (niet bij een import, bv. in de tests). realpath:
+// ook via een symbolische link of met een andere schrijfwijze van het pad.
+if (process.argv[1] && realpathSync(process.argv[1]) === realpathSync(fileURLToPath(import.meta.url)))
+  runMain(main)
