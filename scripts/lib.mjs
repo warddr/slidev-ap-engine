@@ -145,6 +145,38 @@ export function outsideCode(markdown, fn) {
     .join('')
 }
 
+// Slidev leest een regel met enkel een openingstag (<Card …>, <div>,
+// <v-click>) als begin van een HTML-blok dat pas stopt bij een lege regel:
+// Markdown meteen eronder blijft dan letterlijke tekst (**vet**, - lijst).
+// Hetzelfde voor Markdown in een component op één regel. De engine zet die
+// lege regels er zelf in. Wat al werkte (een lege regel of een tag onder de
+// openingstag, platte tekst op één regel) blijft zoals het is; een regel die
+// vier spaties inspringt ook, want met een lege regel ervoor wordt dat code.
+const BLOCK_TAG = '(?:[A-Z][\\w-]*|div|section|template|v-clicks?|v-after)'
+const TAG_ATTRS = `(?:\\s(?:[^<>"']|"[^"]*"|'[^']*')*)?`
+const OPENING_TAG_LINE = new RegExp(`^ {0,3}<${BLOCK_TAG}${TAG_ATTRS}(?<!/)>\\s*$`)
+const ONE_LINE_TAG = new RegExp(`^( {0,3})(<(${BLOCK_TAG})${TAG_ATTRS}>)([^<]*)(</\\3\\s*>)\\s*$`)
+const MARKDOWN_SYNTAX = /\*\*|(?:^|[^\w*])[*_][^\s*_]|`|\[[^\]]*\]\(|\$/
+
+export function blankLinesInComponents(markdown) {
+  const lines = String(markdown || '').split('\n')
+  const out = []
+  let fence = null
+  lines.forEach((line, i) => {
+    const inCode = fence
+    fence = nextFence(line, fence)
+    if (inCode || fence) return out.push(line)
+    const one = line.match(ONE_LINE_TAG)
+    if (one && MARKDOWN_SYNTAX.test(one[4]))
+      return out.push(one[1] + one[2], '', one[4].trim(), '', one[1] + one[5])
+    out.push(line)
+    const next = lines[i + 1]
+    if (OPENING_TAG_LINE.test(line) && next?.trim() && !next.trimStart().startsWith('<') && !/^( {4}|\t)/.test(next))
+      out.push('')
+  })
+  return out.join('\n')
+}
+
 // Hoogstens één lege regel na elkaar, behalve in codeblokken (Python heeft
 // er bewust twee tussen functies).
 export function collapseBlankLines(markdown) {

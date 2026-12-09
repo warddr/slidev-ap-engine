@@ -17,6 +17,7 @@ import {
   normalizeRelativeAssetPaths,
   normalizeCodeLanguages,
   normalizeRevealClasses,
+  blankLinesInComponents,
   injectFrontmatter,
   nextFence,
   outsideCode,
@@ -272,7 +273,7 @@ export async function renderDeck({ config, deck, base, siteBase = base, notesMod
 
   const unknownLanguages = new Set()
   const revealClasses = new Set()
-  const markdown = injectFrontmatter(normalizeCodeLanguages(normalizeRelativeAssetPaths(normalizeRevealClasses(content, revealClasses)), unknownLanguages), headmatter)
+  const markdown = injectFrontmatter(normalizeCodeLanguages(normalizeRelativeAssetPaths(blankLinesInComponents(normalizeRevealClasses(content, revealClasses))), unknownLanguages), headmatter)
   if (revealClasses.size)
     console.warn(`[engine] ${deck.slug}: reveal.js-klassen ${[...revealClasses].join(' ')} omgezet (titel past vanzelf, afbeelding wordt <ApImage>); mogen weg uit de Markdown`)
   if (unknownLanguages.size)

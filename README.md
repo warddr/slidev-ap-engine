@@ -222,19 +222,20 @@ Kleuren: `red`, `gray`, `orange`, `magenta`, `teal`, `green`. Klikken:
 `v-click` op elke component, of een `<v-click>`-blok. Formules: `$$ … $$` en
 `$ … $` (KaTeX). Diagrammen: een codeblok ` ```mermaid `.
 
-Eén regel om te onthouden: **Markdown in een component krijgt een lege regel
-ervoor en erna**. Korte platte tekst mag op één regel.
+In een component schrijf je gewone Markdown: meteen onder de openingstag of
+op één regel.
 
 ```md
 <Cards>
 <Card color="teal" icon="🔌" title="Clients verbinden">
-
 elke client maakt **zelf** een verbinding met de broker
-
 </Card>
-<Card color="orange" icon="📨" title="Meteen doorsturen">geen wachtrij</Card>
+<Card color="orange" icon="📨" title="Meteen doorsturen">geen **wachtrij**</Card>
 </Cards>
 ```
+
+Lege regels rond de tekst mogen ook. Spring de tekst niet in met vier spaties
+of een tab: Markdown ziet dat als code.
 
 ### Afbeeldingen, geluid en video
 

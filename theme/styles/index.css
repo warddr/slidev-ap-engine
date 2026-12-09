@@ -440,6 +440,10 @@ html.ap-blackout-remote::after {
 .callout p { margin: 0.3em 0; }
 .callout p:first-child { margin-top: 0; }
 .callout p:last-child { margin-bottom: 0; }
+/* Code in een callout: zo breed als de code, niet 90 % van een kader dat
+   zelf maar zo breed is als zijn inhoud; de letters niet nog eens kleiner. */
+.callout { --slidev-code-margin: 0.4em 0; --slidev-code-font-size: 0.9em; }
+.callout .slidev-code-wrapper { width: auto; }
 
 /* Caption: bijschrift / bronvermelding */
 .caption { font-size: 0.4em; color: var(--ap-muted); margin-top: 0.2em; }

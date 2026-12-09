@@ -222,7 +222,7 @@ lancering door de **USSR**
 ```
 
 - `icon`, `value`, `title` zijn **optioneel**; de body mag gewone markdown zijn
-- Markdown in een component: **lege regel** ervoor en erna — korte platte tekst mag op één regel
+- Markdown in een component mag meteen onder de openingstag of op één regel; lege regels errond mogen ook
 - `stat` maakt de `value` nog groter — voor kaartjes met enkel een getal
 
 ---
@@ -454,7 +454,7 @@ Bron: eigen foto — of: auteur, [website](https://commons.wikimedia.org), licen
 - geen maat — vult de rest van de slide, breedte volgt vanzelf
 - `width="60%" maxwidth="600px"` — vaste breedte, gecentreerd
 - `zoom` — klikken toont de foto schermvullend (`zoom="images/groot/foto.jpg"`: een grotere versie)
-- `<Caption>` = klein grijs bijschrift, voor de **bronvermelding** — met een link: Markdown, dus lege regels errond
+- `<Caption>` = klein grijs bijschrift, voor de **bronvermelding** — ook met een link: `[naam](https://…)`
 
 ---
 
@@ -994,7 +994,7 @@ class: compact-table
 # Vuistregels
 
 - Kleuren overal hetzelfde: `red · gray · orange · magenta · teal · green`
-- Alles behalve `icon`/`value`/`title`/`label` (korte losse tekstjes) aanvaardt gewone **markdown** in de body — met een **lege regel** ervoor en erna
+- Alles behalve `icon`/`value`/`title`/`label` (korte losse tekstjes) aanvaardt gewone **markdown** in de body, ook op één regel
 - **Cards** voor losse items naast elkaar, **Bar** voor een verhouding of totaal, **Timeline** voor een volgorde
 - Vermeld bij elke afbeelding van iemand anders de **bron** met `<Caption>`
 

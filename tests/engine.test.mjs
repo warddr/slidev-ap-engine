@@ -6,7 +6,7 @@ import { mkdtemp, mkdir, readFile, rm, writeFile } from 'node:fs/promises'
 import os from 'node:os'
 import path from 'node:path'
 import { after, describe, test } from 'node:test'
-import { checkOutDir, normalizeCodeLanguages, normalizeRelativeAssetPaths, normalizeRevealClasses, splitCodeFences, splitFrontmatter, UserError } from '../scripts/lib.mjs'
+import { blankLinesInComponents, checkOutDir, normalizeCodeLanguages, normalizeRelativeAssetPaths, normalizeRevealClasses, splitCodeFences, splitFrontmatter, UserError } from '../scripts/lib.mjs'
 import { extractNotes, findDeckFiles, loadCourse, outlineOf, overviewOf, prepareDeckWorkdir, renderDeck, syncCourseFile, syncDeckFile } from '../scripts/course.mjs'
 import { convertHugoDeck } from '../scripts/migrate-hugo-to-slidev.mjs'
 
@@ -95,6 +95,30 @@ describe('normalizeRevealClasses', () => {
     const out = normalizeRevealClasses('## Titel{.r-fit-text}\n![hidden "node"](./images/h.png){.r-stretch}\n```md\n## X{.r-fit-text}\n```\n', found)
     assert.equal(out, '## Titel\n<ApImage src="./images/h.png" alt="hidden &quot;node&quot;" />\n```md\n## X{.r-fit-text}\n```\n')
     assert.deepEqual([...found], ['{.r-fit-text}', '{.r-stretch}'])
+  })
+})
+
+describe('blankLinesInComponents', () => {
+  test('lege regel na een openingstag met Markdown eronder', () => {
+    assert.equal(blankLinesInComponents('<Card title="a > b">\nelke **client**\n</Card>'), '<Card title="a > b">\n\nelke **client**\n</Card>')
+    assert.equal(blankLinesInComponents('<v-clicks>\n- a\n- b\n</v-clicks>'), '<v-clicks>\n\n- a\n- b\n</v-clicks>')
+    assert.equal(blankLinesInComponents('<Cards>\n  <Card>\n  tekst\n  </Card>\n</Cards>'), '<Cards>\n  <Card>\n\n  tekst\n  </Card>\n</Cards>')
+  })
+  test('Markdown in een component op één regel', () => {
+    assert.equal(blankLinesInComponents('<Caption>Bron: [AP](https://ap.be)</Caption>'), '<Caption>\n\nBron: [AP](https://ap.be)\n\n</Caption>')
+    assert.equal(blankLinesInComponents('  <Card icon="x">geen **wachtrij**</Card>'), '  <Card icon="x">\n\ngeen **wachtrij**\n\n  </Card>')
+  })
+  test('wat al werkte blijft ongewijzigd', () => {
+    for (const md of [
+      '<Card>\n\ntekst\n\n</Card>',
+      '<Cards>\n<Card title="x">\n\ntekst\n\n</Card>\n</Cards>',
+      '<Card title="x">geen wachtrij</Card>',
+      '<Card>an_id en 5 * 3</Card>',
+      '<Card>\n    ingesprongen\n</Card>',
+      '<span>\n**vet**\n</span>',
+      '<ApImage src="images/a.png" />\ntekst',
+      '```html\n<Card>\n**vet**\n</Card>\n```',
+    ]) assert.equal(blankLinesInComponents(md), md)
   })
 })
 
