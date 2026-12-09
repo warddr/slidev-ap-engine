@@ -4,9 +4,8 @@
 // vakbrede map (components/, styles/, public/, …) verandert.
 import fs from 'node:fs'
 import path from 'node:path'
-import fse from 'fs-extra'
 import { engineRoot, readCli, runMain, runSlidev, UserError } from './lib.mjs'
-import { loadCourse, prepareDeckWorkdir, renderDeck, syncDeckFile, deckEntry, normalizeNotesMode, COURSE_DIRS } from './course.mjs'
+import { loadCourse, prepareDeckWorkdir, renderDeck, syncDeckFile, syncCourseFile, deckEntry, normalizeNotesMode, COURSE_DIRS } from './course.mjs'
 
 const USAGE = `Gebruik: npm run preview:course -- --course <vakrepo> [--deck] <slug> [opties]
 
@@ -75,15 +74,8 @@ async function main() {
   for (const dir of COURSE_DIRS) {
     const source = path.join(courseDir, dir)
     if (!fs.existsSync(source)) continue
-    watchers.push(fs.watch(source, { recursive: true }, async (_event, name) => {
-      if (!name) return
-      const from = path.join(source, name)
-      const to = path.join(workDir, dir, name)
-      try {
-        if (!fs.existsSync(from)) await fse.remove(to)
-        else if (fs.statSync(from).isFile()) await fse.copy(from, to, { overwrite: true })
-      }
-      catch (err) { console.error(`\n[preview] ${err.message}`) }
+    watchers.push(fs.watch(source, { recursive: true }, (_event, name) => {
+      if (name) syncCourseFile({ config, workDir, dir, name }).catch(err => console.error(`\n[preview] ${err.message}`))
     }))
   }
 

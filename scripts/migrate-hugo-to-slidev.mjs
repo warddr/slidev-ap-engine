@@ -68,11 +68,28 @@ export function convertHugoDeck(source, { file = 'deck' } = {}) {
     }
 
     if (index === 0 && classes.includes('title')) {
-      // De titelslide wordt het automatische AP-titelblad: # = vak, ## = les.
-      const h1 = text.match(/^#\s+(.+?)\s*$/m)?.[1]
-      const h2 = text.match(/^##\s+(.+?)\s*$/m)?.[1]
+      // De titelslide wordt het automatische AP-titelblad: # = vak, ## = les
+      // (of twee keer #: eerst het vak, dan de les).
+      const h1s = [...text.matchAll(/^#\s+(.+?)\s*$/gm)].map(m => m[1])
+      const h1 = h1s[0]
+      const h2 = text.match(/^##\s+(.+?)\s*$/m)?.[1] || h1s[1]
       if (h1 && h2) Object.assign(frontmatter, { course: h1, title: h2 })
-      else if (h1 || h2) frontmatter.title = h1 || h2
+      else if (h1 || h2) {
+        // Eén kop: het vak als de Hugo-titel ermee begint ("IoT Datalab - Flux"
+        // bij # IoT Datalab), anders de les (zoals vroeger), met een melding
+        // als de Hugo-titel iets anders zegt.
+        const heading = h1 || h2
+        const [hugoCourse, ...hugoRest] = String(meta.title || '').split(/\s+[—–-]\s+/)
+        if (hugoRest.length && hugoCourse.toLowerCase() === heading.toLowerCase()) Object.assign(frontmatter, { course: heading, title: hugoRest.join(' — ') })
+        else {
+          frontmatter.title = heading
+          if (meta.title && meta.title !== heading) warn(`titel "${heading}" van de titelslide genomen; in Hugo heette het deck "${meta.title}": kijk title: (en course:) na`)
+        }
+      }
+      const other = text
+        .replace(/\{\{%\s*note\s*%\}\}[\s\S]*?\{\{%\s*\/note\s*%\}\}/g, '')
+        .split('\n').map(l => l.trim()).filter(l => l && !/^#{1,6}\s/.test(l))
+      if (other.length) warn(`tekst op de titelslide niet overgenomen (het titelblad toont vak, les en auteur uit course.yml): ${other.join(' / ').slice(0, 120)}`)
       const notes = [...text.matchAll(/\{\{%\s*note\s*%\}\}([\s\S]*?)\{\{%\s*\/note\s*%\}\}/g)].map(m => m[1].trim())
       if (notes.length) out.push({ frontmatter: null, content: notes.map(n => `:::notes\n${n}\n:::`).join('\n\n'), lead: true })
       return
@@ -285,7 +302,7 @@ function parseShortcode(inner, delim) {
   if (selfClosing) body = body.slice(0, -1).trim()
   const name = body.match(/^[\w-]+/)?.[0] || ''
   const { named, positional } = parseAttrs(body.slice(name.length))
-  return { name, named, positional, closing, selfClosing, delim, raw: `{{${delim} ${inner.trim()} ${delim}}}` }
+  return { name, named, positional, closing, selfClosing, delim, raw: `{{${delim} ${inner.trim()} ${delim === '<' ? '>' : delim}}}` }
 }
 
 function renderShortcode(sc, warn) {
@@ -350,11 +367,12 @@ function collapseEmptyPairs(parts) {
     const b = parts[i + 1]
     const c = parts[i + 2]
     const close = (x) => x?.type === 'tag' && x.closing && x.value.startsWith('</') && x.value !== '</v-click>'
-    if (a.type === 'tag' && !a.closing && a.value.endsWith('>') && !a.value.endsWith('/>') && a.value.startsWith('<') && a.value !== '<v-click>') {
-      if (close(b)) { out.push({ ...a, value: a.value.replace(/>$/, ' />') }); i += 1; continue }
-      if (b?.type === 'text' && !b.value.trim() && close(c)) { out.push({ ...a, value: a.value.replace(/>$/, ' />') }); i += 2; continue }
-    }
-    out.push(a)
+    // hoeveel delen de sluittag verder staat: meteen erna, of na enkel witruimte
+    let skip = 0
+    if (a.type === 'tag' && !a.closing && a.value.endsWith('>') && !a.value.endsWith('/>') && a.value.startsWith('<') && a.value !== '<v-click>')
+      skip = close(b) ? 1 : b?.type === 'text' && !b.value.trim() && close(c) ? 2 : 0
+    out.push(skip ? { ...a, value: a.value.replace(/>$/, ' />') } : a)
+    i += skip
   }
   return out
 }

@@ -60,11 +60,6 @@ export async function readTextIfExists(file) {
   catch (err) { if (err.code === 'ENOENT') return null; throw err }
 }
 
-export async function ensureEmptyDir(dir) {
-  await fse.remove(dir)
-  await fse.ensureDir(dir)
-}
-
 export async function copyIfExists(src, dest) {
   if (await fse.pathExists(src)) await fse.copy(src, dest, { overwrite: true })
 }
@@ -110,27 +105,44 @@ export function splitFrontmatter(source) {
   return { frontmatter: (match[1] || '').trim(), body: normalized.slice(match[0].length) }
 }
 
+// Volgt regel per regel of we in een ```/~~~-codeblok zitten: geeft de
+// opener van het blok na deze regel (null = buiten een codeblok). Een blok
+// sluit met hetzelfde teken, minstens even lang, zonder iets erachter.
+export function nextFence(line, fence) {
+  const marker = line.match(/^\s*(`{3,}|~{3,})/)?.[1]
+  if (!marker) return fence
+  if (!fence) return marker
+  return marker[0] === fence[0] && marker.length >= fence.length && !line.trim().slice(marker.length) ? null : fence
+}
+
 // Splits Markdown in stukken binnen en buiten ```/~~~-codeblokken.
 export function splitCodeFences(markdown) {
   const parts = []
   let current = ''
   let fence = null
   for (const line of markdown.split(/(?<=\n)/)) {
-    const marker = line.match(/^\s*(`{3,}|~{3,})/)
-    if (!fence && marker) {
+    const next = nextFence(line, fence)
+    if (!fence && next) {
       parts.push({ code: false, text: current })
       current = line
-      fence = marker[1]
     }
-    else if (fence && marker && marker[1][0] === fence[0] && marker[1].length >= fence.length && !line.trim().slice(marker[1].length)) {
+    else if (fence && !next) {
       parts.push({ code: true, text: current + line })
       current = ''
-      fence = null
     }
     else current += line
+    fence = next
   }
   parts.push({ code: Boolean(fence), text: current })
   return parts
+}
+
+// Past `fn` toe op de tekst buiten codeblokken; codevoorbeelden blijven zoals
+// ze geschreven zijn.
+export function outsideCode(markdown, fn) {
+  return splitCodeFences(String(markdown || ''))
+    .map(part => part.code ? part.text : fn(part.text))
+    .join('')
 }
 
 // Hoogstens één lege regel na elkaar, behalve in codeblokken (Python heeft
@@ -177,44 +189,33 @@ export function normalizeCodeLanguages(markdown, unknown = new Set()) {
 // een <ApImage> vult vanzelf de vrije ruimte, zoals r-stretch. `found` krijgt
 // de klassen die omgezet werden.
 export function normalizeRevealClasses(markdown, found = new Set()) {
-  return splitCodeFences(String(markdown || ''))
-    .map(part => part.code ? part.text : part.text
-      .replace(/^(#{1,6}[ \t].*?)[ \t]*\{\.r-fit-text\}[ \t]*$/gm, (_, heading) => {
-        found.add('{.r-fit-text}')
-        return heading
-      })
-      .replace(/!\[([^\]]*)\]\(([^)\s]+)\)\{\.r-stretch\}/g, (_, alt, src) => {
-        found.add('{.r-stretch}')
-        return `<ApImage src="${src}" alt="${alt.replace(/"/g, '&quot;')}" />`
-      }))
-    .join('')
+  return outsideCode(markdown, text => text
+    .replace(/^(#{1,6}[ \t].*?)[ \t]*\{\.r-fit-text\}[ \t]*$/gm, (_, heading) => {
+      found.add('{.r-fit-text}')
+      return heading
+    })
+    .replace(/!\[([^\]]*)\]\(([^)\s]+)\)\{\.r-stretch\}/g, (_, alt, src) => {
+      found.add('{.r-stretch}')
+      return `<ApImage src="${src}" alt="${alt.replace(/"/g, '&quot;')}" />`
+    }))
 }
+
+// Slidev/Vite treats paths like "images/foo.png" inside Markdown/HTML as
+// bare imports in some contexts. Prefix local chapter assets with "./" so
+// they resolve relative to the deck file that the engine copies into the
+// temporary build directory.
+const ASSET_FOLDERS = '(?:images|img|media|audio|video|downloads|files)'
+const ASSET_PATHS = [
+  // Markdown images/links: ![](images/a.png) or [file](downloads/a.pdf)
+  [new RegExp(`(\\[[^\\]]*\\]\\()(${ASSET_FOLDERS}\\/[^)\\s]+)`, 'g'), '$1./$2'],
+  // HTML attributes: <img src="images/a.png">, <a href='downloads/a.pdf'>
+  [new RegExp(`(\\b(?:src|href)=(["']))(${ASSET_FOLDERS}\\/[^"']+)(\\2)`, 'g'), '$1./$3$4'],
+  // CSS-style urls in inline styles: url(images/a.png)
+  [new RegExp(`url\\((['"]?)(${ASSET_FOLDERS}\\/[^)'"\\s]+)\\1\\)`, 'g'), 'url($1./$2$1)'],
+]
 
 export function normalizeRelativeAssetPaths(markdown) {
-  // Codevoorbeelden blijven zoals ze geschreven zijn.
-  return splitCodeFences(String(markdown || ''))
-    .map(part => part.code ? part.text : normalizeAssetPathsInText(part.text))
-    .join('')
-}
-
-function normalizeAssetPathsInText(markdown) {
-  // Slidev/Vite treats paths like "images/foo.png" inside Markdown/HTML as
-  // bare imports in some contexts. Prefix local chapter assets with "./" so
-  // they resolve relative to the deck file that the engine copies into the
-  // temporary build directory.
-  let text = String(markdown || '')
-  const folders = '(?:images|img|media|audio|video|downloads|files)'
-
-  // Markdown images/links: ![](images/a.png) or [file](downloads/a.pdf)
-  text = text.replace(new RegExp(`(\\[[^\\]]*\\]\\()(${folders}\\/[^)\\s]+)`, 'g'), '$1./$2')
-
-  // HTML attributes: <img src="images/a.png">, <a href='downloads/a.pdf'>
-  text = text.replace(new RegExp(`(\\b(?:src|href)=(["']))(${folders}\\/[^"']+)(\\2)`, 'g'), '$1./$3$4')
-
-  // CSS-style urls in inline styles: url(images/a.png)
-  text = text.replace(new RegExp(`url\\((['"]?)(${folders}\\/[^)'"\\s]+)\\1\\)`, 'g'), 'url($1./$2$1)')
-
-  return text
+  return outsideCode(markdown, text => ASSET_PATHS.reduce((out, [pattern, replacement]) => out.replace(pattern, replacement), text))
 }
 
 export function injectFrontmatter(source, fm) {

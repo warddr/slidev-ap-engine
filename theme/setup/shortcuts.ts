@@ -15,14 +15,15 @@ function currentSlide(): string {
 const isPresenter = () => location.pathname.includes('/presenter')
 const channel = typeof BroadcastChannel !== 'undefined' ? new BroadcastChannel('ap-blackout') : undefined
 
+const blackoutClass = () => (isPresenter() ? 'ap-blackout-remote' : 'ap-blackout')
+
 function applyBlackout(on: boolean) {
-  document.documentElement.classList.toggle(isPresenter() ? 'ap-blackout-remote' : 'ap-blackout', on)
+  document.documentElement.classList.toggle(blackoutClass(), on)
 }
 channel?.addEventListener('message', event => applyBlackout(Boolean(event.data)))
 
 function toggleBlackout(force?: boolean) {
-  const cls = isPresenter() ? 'ap-blackout-remote' : 'ap-blackout'
-  const on = force ?? !document.documentElement.classList.contains(cls)
+  const on = force ?? !document.documentElement.classList.contains(blackoutClass())
   applyBlackout(on)
   channel?.postMessage(on)
 }
@@ -34,7 +35,8 @@ export default defineShortcutsSetup((_nav, base) => [
     key: 's',
     fn: () => {
       if (isPresenter()) return
-      window.open(`${import.meta.env.BASE_URL}presenter/${currentSlide()}`, 'ap-presenter', 'width=1280,height=800')
+      // met / op het einde: zo bestaat de map ook op een gewone webserver
+      window.open(`${import.meta.env.BASE_URL}presenter/${currentSlide()}/`, 'ap-presenter', 'width=1280,height=800')
     },
   },
   { name: 'ap_blackout', key: 'b', fn: () => toggleBlackout() },

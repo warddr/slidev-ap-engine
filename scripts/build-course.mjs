@@ -91,8 +91,6 @@ async function buildDeck({ config, deck, workRoot }) {
   await fs.writeFile(entry, rendered.markdown, 'utf8')
 
   const deckOut = path.join(outDir, deck.slug)
-  await fse.emptyDir(deckOut)
-
   await runSlidev(['build', entry, '--out', deckOut, '--base', deckBase], { cwd: workDir })
 
   // Slidev navigeert in de browser naar /2, /3, … Op een statische server
@@ -103,7 +101,7 @@ async function buildDeck({ config, deck, workRoot }) {
   if (!skipExport) await exportPdf({ entry, workDir, pdf: path.join(deckOut, 'slides.pdf'), slideCount: rendered.slideCount })
 
   if (rendered.hasNotesPage) {
-    await writeNotesHtml({ outFile: path.join(deckOut, 'notes.html'), deckTitle: deck.title, courseTitle: deck.course || config.title, notes: rendered.notes })
+    await writeNotesHtml({ outFile: path.join(deckOut, 'notes.html'), deckTitle: deck.title, courseTitle: deck.course, notes: rendered.notes })
   }
 
   return {

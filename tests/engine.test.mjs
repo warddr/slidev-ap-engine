@@ -1,12 +1,13 @@
 // Snelle tests van de Markdown-verwerking (npm test). De volledige build met
 // PDF's test .github/workflows/test.yml op het voorbeeldvak.
 import assert from 'node:assert/strict'
-import { mkdtemp, mkdir, rm, writeFile } from 'node:fs/promises'
+import { existsSync } from 'node:fs'
+import { mkdtemp, mkdir, readFile, rm, writeFile } from 'node:fs/promises'
 import os from 'node:os'
 import path from 'node:path'
 import { after, describe, test } from 'node:test'
-import { checkOutDir, normalizeCodeLanguages, normalizeRevealClasses, splitFrontmatter, UserError } from '../scripts/lib.mjs'
-import { extractNotes, findDeckFiles, loadCourse, outlineOf, overviewOf, renderDeck } from '../scripts/course.mjs'
+import { checkOutDir, normalizeCodeLanguages, normalizeRelativeAssetPaths, normalizeRevealClasses, splitCodeFences, splitFrontmatter, UserError } from '../scripts/lib.mjs'
+import { extractNotes, findDeckFiles, loadCourse, outlineOf, overviewOf, prepareDeckWorkdir, renderDeck, syncCourseFile, syncDeckFile } from '../scripts/course.mjs'
 import { convertHugoDeck } from '../scripts/migrate-hugo-to-slidev.mjs'
 
 const tmp = await mkdtemp(path.join(os.tmpdir(), 'ap-engine-test-'))
@@ -33,6 +34,25 @@ describe('splitFrontmatter', () => {
   })
   test('zonder front matter', () => {
     assert.equal(splitFrontmatter('# geen').body, '# geen')
+  })
+})
+
+describe('splitCodeFences', () => {
+  test('een blok sluit met hetzelfde teken, minstens even lang, zonder iets erachter', () => {
+    const md = 'a\n````md\n```js\nx\n```\n~~~~\n```` nog code\n````\nb\n~~~\nopen'
+    assert.deepEqual(splitCodeFences(md), [
+      { code: false, text: 'a\n' },
+      { code: true, text: '````md\n```js\nx\n```\n~~~~\n```` nog code\n````\n' },
+      { code: false, text: 'b\n' },
+      { code: true, text: '~~~\nopen' },
+    ])
+  })
+})
+
+describe('normalizeRelativeAssetPaths', () => {
+  test('./ voor paden naast het deck, niet in code en niet voor andere paden', () => {
+    const md = '![a](images/a.png) [b](downloads/b.pdf) <img src="img/c.png"> <a href=\'files/d.zip\'> url(media/e.jpg) ![f](./images/f.png) ![g](/images/g.png) [h](https://x.be/images/h.png)\n```md\n![a](images/a.png)\n```\n'
+    assert.equal(normalizeRelativeAssetPaths(md), '![a](./images/a.png) [b](./downloads/b.pdf) <img src="./img/c.png"> <a href=\'./files/d.zip\'> url(./media/e.jpg) ![f](./images/f.png) ![g](/images/g.png) [h](https://x.be/images/h.png)\n```md\n![a](images/a.png)\n```\n')
   })
 })
 
@@ -91,6 +111,28 @@ describe('loadCourse', () => {
     const dir = await course({ 'slides/les01/index.md': 'tekst zonder kop' })
     assert.equal((await loadCourse(dir)).decks[0].title, 'les01')
   })
+  test('vak, auteur en datum: van het deck, anders van het vak', async () => {
+    const dir = await course({
+      'course.yml': 'title: Vak\nauthor: Ann\ndate: 2026–2027',
+      'slides/a/index.md': '---\ntitle: Een\n---\n# a',
+      'slides/b/index.md': '---\ntitle: Twee\ncourse: Ander vak\nauthor: Bob\ndate: 3 maart\n---\n# b',
+    })
+    const pick = ({ course, author, date, ownDate }) => ({ course, author, date, ownDate })
+    assert.deepEqual((await loadCourse(dir)).decks.map(pick), [
+      { course: 'Vak', author: 'Ann', date: '2026–2027', ownDate: '' },
+      { course: 'Ander vak', author: 'Bob', date: '3 maart', ownDate: '3 maart' },
+    ])
+  })
+  test('zonder course.yml: het vak en de auteur van het eerste deck', async () => {
+    const dir = await course({
+      'slides/a/index.md': '---\ntitle: Een\ncourse: Vak\nauthor: Ann\n---\n# a',
+      'slides/b/index.md': '---\ntitle: Twee\n---\n# b',
+    })
+    const config = await loadCourse(dir)
+    assert.deepEqual([config.title, config.decks[1].course, config.decks[1].author], ['Vak', 'Vak', 'Ann'])
+    const { markdown } = await renderDeck({ config, deck: config.decks[1], base: '/b/', pdf: false })
+    assert.match(markdown, /<h1>Vak<\/h1>\n<h2>Twee<\/h2>\n<p>Ann<\/p>/)
+  })
   test('duidelijke fouten', async () => {
     await assert.rejects(loadCourse(path.join(tmp, 'bestaat-niet')), UserError)
     const leeg = await course({ 'course.yml': 'title: x' })
@@ -119,6 +161,43 @@ describe('renderDeck', () => {
     const { markdown, slideCount } = await renderDeck({ config, deck: config.decks[0], base: '/a/', pdf: false })
     assert.equal(slideCount, 2)
     assert.match(markdown, /^---\n[\s\S]*layout: section[\s\S]*?\n---\n\n# Deel 1/)
+  })
+})
+
+describe('werkmap van een deck', () => {
+  test('deckmap naast het deck en in public/, en een wijziging volgt (preview)', async () => {
+    const dir = await course({
+      'slides/a/index.md': '# a',
+      'slides/a/opdracht.md': 'opdracht',
+      'slides/a/images/x.txt': 'een',
+      'public/logo.txt': 'logo',
+    })
+    const config = await loadCourse(dir)
+    const deck = config.decks[0]
+    const workDir = path.join(dir, 'werk')
+    const there = (...parts) => existsSync(path.join(workDir, ...parts))
+    await prepareDeckWorkdir({ config, deck, workDir })
+    // het deck zelf schrijft renderDeck; andere .md enkel naast het deck
+    assert.deepEqual(
+      [there('index.md'), there('opdracht.md'), there('public', 'opdracht.md'), there('images', 'x.txt'), there('public', 'images', 'x.txt'), there('public', 'logo.txt')],
+      [false, true, false, true, true, true],
+    )
+
+    const image = path.join(dir, 'slides/a/images/x.txt')
+    await writeFile(image, 'twee')
+    await syncDeckFile({ deck, workDir, file: image })
+    assert.equal(await readFile(path.join(workDir, 'public', 'images', 'x.txt'), 'utf8'), 'twee')
+    assert.equal(await readFile(path.join(workDir, 'images', 'x.txt'), 'utf8'), 'twee')
+    await rm(image)
+    await syncDeckFile({ deck, workDir, file: image })
+    assert.deepEqual([there('images', 'x.txt'), there('public', 'images', 'x.txt')], [false, false])
+
+    await writeFile(path.join(dir, 'public/logo.txt'), 'nieuw')
+    await syncCourseFile({ config, workDir, dir: 'public', name: 'logo.txt' })
+    assert.equal(await readFile(path.join(workDir, 'public', 'logo.txt'), 'utf8'), 'nieuw')
+    await rm(path.join(dir, 'public/logo.txt'))
+    await syncCourseFile({ config, workDir, dir: 'public', name: 'logo.txt' })
+    assert.equal(there('public', 'logo.txt'), false)
   })
 })
 
@@ -151,6 +230,22 @@ describe('checkOutDir', () => {
 })
 
 describe('migrate:hugo', () => {
+  test('titelslide met twee keer #: vak en les', () => {
+    const { markdown } = convertHugoDeck('+++\ntitle = "x"\noutputs = ["Reveal"]\n+++\n{{< slide class="title">}}\n# Netwerken IOT\n# Fysieke laag\nWard\n\n---\n\n## Slide\n')
+    assert.match(markdown, /course: Netwerken IOT\ntitle: Fysieke laag/)
+  })
+  test('één kop: vak als de Hugo-titel ermee begint, anders les met een melding', () => {
+    const een = convertHugoDeck('+++\ntitle = "IoT Datalab - Flux"\n+++\n{{< slide class="title">}}\n# IoT Datalab\n\n---\n\n## S\n')
+    assert.match(een.markdown, /course: IoT Datalab\ntitle: Flux/)
+    const twee = convertHugoDeck('+++\ntitle = "DevOps opdracht"\n+++\n{{< slide class="title">}}\n# Git Intermediate\n\n---\n\n## S\n')
+    assert.match(twee.markdown, /title: Git Intermediate/)
+    assert.ok(twee.warnings.some(w => w.includes('DevOps opdracht')))
+  })
+  test('onbekende shortcode blijft ongewijzigd', () => {
+    const { markdown, warnings } = convertHugoDeck('## S\n\n{{< foo bar="1" >}}\n')
+    assert.match(markdown, /\{\{< foo bar="1" >\}\}/)
+    assert.equal(warnings.length, 1)
+  })
   test('# binnen aanhalingstekens is geen commentaar', () => {
     const { markdown } = convertHugoDeck('+++\ntitle = "Vak — Les 3 #linux" # opmerking\noutputs = ["Reveal"]\n+++\n\n## Slide\n')
     assert.match(markdown, /title: "Les 3 #linux"/)
