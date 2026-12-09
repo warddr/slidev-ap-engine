@@ -12,10 +12,16 @@ export function resolveAsset(src?: string): string {
   return base + src.replace(/^\.?\//, '')
 }
 
-// The six AP theme colours; anything else falls back to the default.
+// The six AP theme colours; anything else falls back to the default, with a
+// warning in the browser console.
 export const AP_COLORS = ['red', 'gray', 'orange', 'magenta', 'teal', 'green'] as const
 
 export function colorClass(color: string | undefined, fallback = 'teal'): string {
-  const name = (AP_COLORS as readonly string[]).includes(color || '') ? color : fallback
+  let name = String(color || '').trim().toLowerCase()
+  if (name === 'grey') name = 'gray'
+  if (!(AP_COLORS as readonly string[]).includes(name)) {
+    if (name) console.warn(`[ap-theme] kleur "${color}" bestaat niet, het wordt ${fallback}. Kies uit ${AP_COLORS.join(', ')}.`)
+    name = fallback
+  }
   return `ap-color-${name}`
 }

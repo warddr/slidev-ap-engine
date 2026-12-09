@@ -3,9 +3,10 @@ import { defineMermaidSetup } from '@slidev/types'
 // AP-huisstijlkleuren i.p.v. mermaid's standaardthema, overgenomen uit de
 // Hugo-site. Diagrammen met een eigen `style`/`classDef` houden die kleuren.
 // Mermaid 12 tekent flowcharts met de ELK-layout; de 'classic'-look houdt de
-// vlakke AP-vlakken (geen "neo"-schaduwranden). fontFamily = het lettertype
-// van het thema, anders meet mermaid de labels met andere metrics en worden
-// de vakjes te smal.
+// vlakke AP-vlakken (geen "neo"-schaduwranden). fontFamily: Arial, dat
+// overal al geladen is; met het lettertype van het thema (dat nog aan het
+// laden kan zijn) meet mermaid de labels soms verkeerd en worden de vakjes
+// te smal.
 export default defineMermaidSetup(() => ({
   look: 'classic',
   fontFamily: 'Arial, Helvetica, sans-serif',

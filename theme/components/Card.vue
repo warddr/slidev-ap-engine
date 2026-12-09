@@ -19,7 +19,7 @@ const props = defineProps<{
   <div
     class="card"
     :class="[colorClass(props.color), { 'card-stat': stat, 'card-bare': bare, 'card-outline': outline }]"
-    :style="width ? { flex: `0 0 ${width}` } : undefined"
+    :style="width ? { flex: `0 1 ${width}` } : undefined"
   >
     <div v-if="icon" class="card-icon">{{ icon }}</div>
     <div v-if="value" class="card-value">{{ value }}</div>

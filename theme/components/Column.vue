@@ -4,5 +4,5 @@ defineProps<{ width?: string }>()
 </script>
 
 <template>
-  <div class="column" :style="width ? { flex: `0 0 ${width}` } : undefined"><slot /></div>
+  <div class="column" :style="width ? { flex: `0 1 ${width}` } : undefined"><slot /></div>
 </template>

@@ -19,20 +19,25 @@
   --ap-teal: #009eae;
   --ap-green: #1d9759;
   --ap-text: #222222;
+  /* bijschriften, sublabels (5,7:1 op wit) en pijlen/lijnen (3,4:1) */
+  --ap-muted: #666666;
+  --ap-line: #8c8c8c;
   --ap-font-size: 38px;
   /* meegeleverd (fonts.css): TeX Gyre Adventor is een vrije Century Gothic */
   --ap-main-font: "TeX Gyre Adventor", "Century Gothic", Helvetica, sans-serif;
   --ap-heading-font: "Source Sans Pro", Helvetica, sans-serif;
   --ap-code-font: monospace;
-  --ap-link-color: #42affa;
+  /* donkerder dan het blauw van reveal.js (#42affa, 2,4:1): leesbaar op wit (5,3:1) */
+  --ap-link-color: #0b6fb8;
   --ap-block-margin: 20px;
   /* breedte van de inhoud, zoals width = 1200 in hugo.toml */
   --ap-content-width: 1200px;
 }
 
+/* --ap-on-c: tekstkleur op een vlak in die kleur (wit, op oranje donker) */
 .ap-color-red { --ap-c: var(--ap-red); }
 .ap-color-gray { --ap-c: var(--ap-gray); }
-.ap-color-orange { --ap-c: var(--ap-orange); }
+.ap-color-orange { --ap-c: var(--ap-orange); --ap-on-c: var(--ap-text); }
 .ap-color-magenta { --ap-c: var(--ap-magenta); }
 .ap-color-teal { --ap-c: var(--ap-teal); }
 .ap-color-green { --ap-c: var(--ap-green); }
@@ -183,10 +188,12 @@
 .compact-table table { font-size: 0.6em; }
 .compact-table table th,
 .compact-table table td { padding: 0.2em 0.4em; }
-.compact-table .ap-content-inner > p:last-child { font-size: 0.45em; }
+/* een bronvermelding onder de tabel */
+.compact-table .ap-content-inner > table ~ p:last-child { font-size: 0.45em; }
 
-/* Een volle slide iets kleiner: `class: text-sm` in de front matter. */
-.ap-slide.text-sm .ap-content { font-size: 0.85em; }
+/* Een volle slide iets kleiner: `class: text-sm` in de front matter. Twee
+   klassen: wint van .text-sm van UnoCSS (14 px). */
+.ap-slide.text-sm { font-size: calc(var(--ap-font-size) * 0.85); line-height: 1.3; }
 
 .ap-slide .katex { font-size: 1em; }
 
@@ -197,7 +204,7 @@
 /* ------------------------------------------------- titel en tussentitel */
 
 .ap-title-master {
-  background: #ae0f0a url("../assets/ap-background.jpg") no-repeat center / cover;
+  background: var(--ap-red) url("../assets/ap-background.jpg") no-repeat center / cover;
   color: #fff;
 }
 
@@ -219,8 +226,6 @@
   right: 2.5%;
   height: 4.5%;
   width: auto;
-  max-width: none;
-  max-height: none;
   z-index: 5;
 }
 
@@ -247,7 +252,7 @@
   margin-top: 0.6em;
   border-left: 8px solid var(--ap-red);
   background: #f4f4f4;
-  color: #222;
+  color: var(--ap-text);
   font-size: 0.5em;
   text-align: left;
 }
@@ -264,6 +269,10 @@
 .ap-course-note__body p { margin: 0.3em 0; }
 
 .ap-two-cols { column-count: 2; column-gap: 1.5em; text-align: left; }
+/* met ::right:: : links en rechts vast */
+.ap-two-cols.ap-two-cols-split { column-count: auto; display: grid; grid-template-columns: 1fr 1fr; gap: 1.5em; align-items: start; }
+.ap-two-cols-split > .ap-col { min-width: 0; }
+.ap-two-cols-split > .ap-col > :first-child { margin-top: 0; }
 .ap-two-cols h1,
 .ap-two-cols h2,
 .ap-two-cols h3,
@@ -283,6 +292,19 @@ html.ap-blackout::after {
   z-index: 10000;
   background: #000;
   cursor: none;
+}
+/* in de sprekersweergave: enkel een melding, de notes blijven zichtbaar */
+html.ap-blackout-remote::after {
+  content: "Scherm van het publiek is zwart (B)";
+  position: fixed;
+  top: 6px;
+  left: 120px;
+  z-index: 10000;
+  padding: 4px 12px;
+  border-radius: 4px;
+  background: #000;
+  color: #fff;
+  font: 14px/1.4 sans-serif;
 }
 
 /* ------------------------------------------------------------------------
@@ -305,7 +327,7 @@ html.ap-blackout::after {
 .card {
   flex: 1;
   min-width: 0;
-  color: #fff;
+  color: var(--ap-on-c, #fff);
   background-color: var(--ap-c, var(--ap-teal));
   border-radius: 0.3em;
   padding: 0.7em;
@@ -329,19 +351,20 @@ html.ap-blackout::after {
 /* "kale" variant: geen vak, gewoon een groot gekleurd getal */
 .card.card-bare { background: none; color: var(--ap-c); padding: 0; }
 .card.card-bare .card-value { font-size: 2em; }
-.card.card-bare .card-body { color: #555; }
+.card.card-bare .card-body { color: var(--ap-muted); }
 /* "outline" variant: rand i.p.v. vulling, voor vergelijkingen */
-.card.card-outline { background: none; border: 0.12em solid var(--ap-c, #999); color: #222; }
-.card.card-outline .card-title { color: var(--ap-c, #999); }
-.card.card-outline .card-body { color: #222; }
+.card.card-outline { background: none; border: 0.12em solid var(--ap-c); color: var(--ap-text); }
+.card.card-outline .card-title { color: var(--ap-c); }
+.card.card-outline .card-body { color: var(--ap-text); }
 
 /* Pijl tussen kaarten: kaart → kaart → kaart */
-.card-arrow { align-self: center; font-size: 1em; color: #999; }
+.card-arrow { align-self: center; font-size: 1em; color: var(--ap-line); }
 
 /* Pijl die een procesflow naar de volgende rij laat omslaan */
 .wrap-arrow-row { margin: 0.1em auto; }
 .wrap-arrow-spacer { flex: 1; min-width: 0; }
-.wrap-arrow-cell { flex: 1; min-width: 0; text-align: center; font-size: 1.3em; color: #999; }
+.wrap-arrow-cell { flex: 1; min-width: 0; text-align: center; font-size: 1.3em; line-height: 1; color: var(--ap-line); }
+.wrap-arrow-gap { visibility: hidden; }
 
 /* Timeline / Step: verticale stapel gekleurde balken */
 .timeline {
@@ -357,7 +380,7 @@ html.ap-blackout::after {
   align-items: baseline;
   border-radius: 0.3em;
   padding: 0.5em 0.7em;
-  color: #fff;
+  color: var(--ap-on-c, #fff);
   background-color: var(--ap-c, var(--ap-teal));
   text-align: left;
   font-size: 0.55em;
@@ -411,7 +434,7 @@ html.ap-blackout::after {
   text-align: left;
   border-left: 0.18em solid var(--ap-c, var(--ap-orange));
   background: color-mix(in srgb, var(--ap-c, var(--ap-orange)) 10%, transparent);
-  color: #222;
+  color: var(--ap-text);
 }
 .callout.ap-color-orange { background: color-mix(in srgb, var(--ap-orange) 14%, transparent); }
 .callout p { margin: 0.3em 0; }
@@ -419,13 +442,14 @@ html.ap-blackout::after {
 .callout p:last-child { margin-bottom: 0; }
 
 /* Caption: bijschrift / bronvermelding */
-.caption { font-size: 0.4em; color: #888; margin-top: 0.2em; }
+.caption { font-size: 0.4em; color: var(--ap-muted); margin-top: 0.2em; }
 .caption p { margin: 0; }
 
 /* Audio */
 .audio-player { display: flex; flex-direction: column; align-items: center; margin-top: 0.8em; }
 .audio-player audio { width: 70%; }
 .audio-player .caption { margin-top: 0.4em; }
+.audio-player .audio-print { font-size: 1.4em; line-height: 1; }
 
 /* YouTube */
 .ap-youtube { margin: 0.4em auto 0; aspect-ratio: 16 / 9; max-height: 100%; }
@@ -436,7 +460,7 @@ html.ap-blackout::after {
   align-items: center;
   justify-content: center;
   gap: 0.3em;
-  background: #222;
+  background: var(--ap-text);
   color: #fff;
   border-radius: 0.3em;
   font-size: 0.5em;
@@ -450,10 +474,10 @@ html.ap-blackout::after {
 .bar.bar-labeled { justify-content: flex-start; align-items: center; gap: 0.6em; }
 .bar-label { flex: 0 0 7em; text-align: right; }
 .bar-label .bar-label-title { font-size: 0.55em; font-weight: 700; }
-.bar-label .bar-label-sub { font-size: 0.45em; color: #666; }
+.bar-label .bar-label-sub { font-size: 0.45em; color: var(--ap-muted); }
 .bar-track { display: flex; border-radius: 0.3em; overflow: hidden; font-size: 0.6em; text-align: center; }
 .bar-segment {
-  color: #fff;
+  color: var(--ap-on-c, #fff);
   background-color: var(--ap-c, var(--ap-teal));
   padding: 1em 0.4em;
   box-sizing: border-box;
@@ -467,7 +491,7 @@ html.ap-blackout::after {
 /* HTimeline / Point: horizontale tijdlijn */
 .htimeline { position: relative; margin-top: 2.6em; }
 /* door het midden van de bolletjes: jaartal (0,55 × 2,2 em) + marge + halve bol */
-.htimeline-line { position: absolute; top: calc(1.91em - 1.5px); left: 6%; right: 6%; height: 3px; background: #999; }
+.htimeline-line { position: absolute; top: calc(1.91em - 1.5px); left: 6%; right: 6%; height: 3px; background: var(--ap-line); }
 .htimeline-points { display: flex; justify-content: space-between; position: relative; }
 .htimeline-point { flex: 1; min-width: 0; text-align: center; padding: 0 0.3em; box-sizing: border-box; }
 .htimeline-year { font-size: 0.55em; font-weight: 700; height: 2.2em; }
@@ -478,22 +502,6 @@ html.ap-blackout::after {
 /* Columns / Column: willekeurige inhoud naast elkaar */
 .columns { display: flex; gap: 1.5em; margin-top: 0.5em; align-items: flex-start; }
 .column { flex: 1; min-width: 0; text-align: left; }
-
-/* Uit de eerste versie van dit thema: rood kleurblok en lichtgrijze lijn. */
-.ap-callout,
-.ap-kleurblok {
-  background: var(--ap-red);
-  color: #fff;
-  padding: 0.4em 0.7em;
-  font-weight: 600;
-}
-.ap-line,
-.ap-standaardlijn {
-  height: 3px;
-  background: #e7e6e6;
-  border: 0;
-  margin: 20px 0;
-}
 
 /* Manim: een animatie die per klik één stap verder speelt (components/Manim.vue) */
 .ap-manim { position: relative; display: flex; flex-direction: column; align-items: center; justify-content: center; min-height: 0; }

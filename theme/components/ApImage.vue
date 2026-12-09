@@ -4,7 +4,7 @@
        geen maat                   → vult de beschikbare ruimte
        zoom of zoom="images/groot/foto.jpg" → klikken toont de (grote) foto schermvullend -->
 <script setup lang="ts">
-import { computed, ref } from 'vue'
+import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import { useNav } from '@slidev/client'
 import { resolveAsset } from '../utils/asset'
 
@@ -17,7 +17,7 @@ const props = withDefaults(defineProps<{
   zoom?: boolean | string
 }>(), { alt: '', zoom: false })
 
-const { isPrintMode } = useNav()
+const { isPrintMode, currentPage } = useNav()
 const url = computed(() => resolveAsset(props.src))
 const zoomUrl = computed(() => {
   if (!props.zoom || props.zoom === 'false' || isPrintMode.value) return ''
@@ -29,7 +29,20 @@ const imgStyle = computed(() => centered.value
   // Een hoogte in % volgde in reveal.js de vrije ruimte; hier vult de foto die
   // ruimte altijd. Een vaste hoogte (bv. 300px) werkt wel als maximum.
   : { width: props.width, maxHeight: props.height && !props.height.endsWith('%') ? props.height : undefined })
+// De vergroting sluit met een klik, met Esc en bij een andere slide.
 const open = ref(false)
+const onKey = (event: KeyboardEvent) => {
+  if (event.key === 'Escape') {
+    event.stopPropagation()
+    open.value = false
+  }
+}
+watch(open, (value) => {
+  if (value) window.addEventListener('keydown', onKey, true)
+  else window.removeEventListener('keydown', onKey, true)
+})
+watch(currentPage, () => { open.value = false })
+onBeforeUnmount(() => window.removeEventListener('keydown', onKey, true))
 </script>
 
 <template>
@@ -42,7 +55,7 @@ const open = ref(false)
       @click="zoomUrl && (open = true)"
     >
     <Teleport v-if="open" to="body">
-      <div class="ap-zoom-overlay" title="Klik om te sluiten" @click="open = false">
+      <div class="ap-zoom-overlay" role="dialog" aria-modal="true" :aria-label="alt || 'Vergrote afbeelding'" title="Klik of Esc om te sluiten" @click="open = false">
         <img :src="zoomUrl" :alt="alt">
       </div>
     </Teleport>

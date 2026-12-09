@@ -1,7 +1,7 @@
 <!-- Gewone slide zoals in de reveal-decks: wit, rode AP-driehoek linksonder,
      inhoud verticaal en horizontaal gecentreerd. -->
 <script setup lang="ts">
-import ApFitContent from '../components/ApFitContent.vue'
+import ApFitContent from '../internal/ApFitContent.vue'
 </script>
 
 <template>

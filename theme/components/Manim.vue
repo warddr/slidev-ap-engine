@@ -5,13 +5,14 @@
      manim/render.py zet naast het deck media/<name>.mp4, media/<name>.json
      (waar elke stap eindigt) en media/<name>.png (het laatste beeld). Een stap
      is een `self.step()` in de scène (zie manim/ap_manim.py).
-     - Komt de slide in beeld, dan speelt stap 1 (`:auto="false"`: wachten op een klik).
+     - Komt de slide in beeld, dan speelt stap 1. Met `:auto="false"` wacht
+       stap 1 op een klik (de animatie telt dan `steps` kliks, anders één minder).
      - Elke klik speelt de volgende stap en stopt aan het einde ervan. Terugklikken
        toont het eindbeeld van de vorige stap. Klikken op de video herhaalt de stap.
      - In de PDF, het overzicht en de preview staat het laatste beeld (de png).
      `loop` herhaalt een animatie van één stap zonder einde, `height` begrenst de
-     hoogte (standaard 560px), `:frame="false"` laat de rand weg, `at` zoals bij v-click.
-     Overgenomen uit de ON3-cursus van UBA LIR (Manim.vue daar). -->
+     hoogte (standaard 560px), `:frame="false"` laat de rand weg, `at` zoals bij
+     v-click, `alt` beschrijft het eindbeeld (voor wie de PDF met een schermlezer leest). -->
 <script setup lang="ts">
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import { useSlideContext } from '@slidev/client'
@@ -25,6 +26,7 @@ const props = withDefaults(defineProps<{
   frame?: boolean
   height?: string
   at?: string | number
+  alt?: string
 }>(), { steps: 1, auto: true, loop: false, frame: true, at: '+1' })
 
 const { $clicksContext: clicks, $renderContext, $nav, $page } = useSlideContext()
@@ -32,7 +34,8 @@ const n = computed(() => Math.max(1, Math.round(Number(props.steps) || 1)))
 const video = ref<HTMLVideoElement>()
 const stops = ref<number[] | null>(null)
 const missing = ref(false)
-const step = ref(0)
+// -1: nog niets gespeeld (enkel met :auto="false", vóór de eerste klik)
+const step = ref(props.auto ? 0 : -1)
 const id = `ap-manim-${Math.random().toString(36).slice(2)}`
 
 // Bij een export (Playwright: navigator.webdriver) altijd het eindbeeld tonen:
@@ -95,8 +98,8 @@ function update() {
   }
   if (!wasActive) {
     wasActive = true
-    if (k === 0)
-      props.auto ? play(boundary(0), boundary(1)) : show(0)
+    if (k === 0 && props.auto)
+      play(boundary(0), boundary(1))
     else
       show(boundary(k + 1))
   }
@@ -110,8 +113,9 @@ function update() {
 }
 
 function replay() {
+  const k = Math.max(step.value, 0)
   if (stops.value)
-    play(boundary(step.value), boundary(step.value + 1))
+    play(boundary(k), boundary(k + 1))
 }
 
 async function load() {
@@ -130,12 +134,15 @@ async function load() {
 }
 
 onMounted(() => {
-  if (n.value > 1) {
-    const info = clicks.calculateSince(props.at, n.value - 1)
+  // Met auto speelt stap 1 vanzelf: een klik per volgende stap. Zonder auto
+  // ook een klik voor stap 1.
+  const size = props.auto ? n.value - 1 : n.value
+  if (size > 0) {
+    const info = clicks.calculateSince(props.at, size)
     if (info) {
       clicks.register(id, info)
       watch(() => info.currentOffset.value, (o) => {
-        step.value = Math.min(Math.max(o + 1, 0), n.value - 1)
+        step.value = Math.min(Math.max(props.auto ? o + 1 : o, props.auto ? 0 : -1), n.value - 1)
       }, { immediate: true })
     }
   }
@@ -167,7 +174,7 @@ watch([step, active, stops, live], update)
           @loadedmetadata="update"
           @click="replay"
         />
-        <img v-else :src="poster" :alt="`animatie ${name}`">
+        <img v-else :src="poster" :alt="alt || `animatie ${name}`">
       </div>
       <div v-if="n > 1" class="ap-manim-steps">
         <span v-for="i in n" :key="i" :class="{ on: live ? i - 1 <= step : true }" />
