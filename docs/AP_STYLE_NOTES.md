@@ -27,8 +27,11 @@ Orange, magenta, teal and green as measured for the Hugo site's
 
 - PowerPoint theme font: Arial
 - The Slidev theme follows the Hugo site: Century Gothic for text, Source Sans
-  Pro (uppercase, 600) for headings, Helvetica as fallback. No bundled fonts,
-  no web fonts (`fonts.provider: none`).
+  Pro (uppercase, 600) for headings. Both are bundled in `theme/fonts/` so a
+  deck (and its PDF from CI) looks the same everywhere: TeX Gyre Adventor, a
+  free Century Gothic clone (GUST Font License), and Source Sans Pro Semibold
+  (SIL OFL, from TeX Live `sourcesanspro`, version 3.006). No web fonts
+  (`fonts.provider: none`). The manim animations use the same files.
 
 ## Assets
 
@@ -42,4 +45,4 @@ The theme uses the assets of the Hugo site (`site/static/`):
 - `theme/assets/ai-label/*.png`: EU icons for AI-generated or AI-modified content
   (European Commission, Art. 50 AI Act), copied from the Hugo site
 
-No font files are bundled.
+Fonts: see Typography (`theme/fonts/`, licences next to the files).

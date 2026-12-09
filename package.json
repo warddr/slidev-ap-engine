@@ -10,7 +10,9 @@
   "scripts": {
     "build:course": "node scripts/build-course.mjs",
     "preview:course": "node scripts/preview-course.mjs",
-    "migrate:hugo": "node scripts/migrate-hugo-to-slidev.mjs"
+    "migrate:hugo": "node scripts/migrate-hugo-to-slidev.mjs",
+    "manim": "manim/.venv/bin/python manim/render.py",
+    "serve": "vite preview --outDir"
   },
   "dependencies": {
     "@slidev/cli": "53.0.0",

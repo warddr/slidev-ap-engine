@@ -1,0 +1,12 @@
+{
+  "stops": [
+    0.0,
+    3.399999999999999,
+    5.799999999999993,
+    8.199999999999985
+  ],
+  "steps": 3,
+  "duration": 8.199999999999985,
+  "scene": "Golflengte",
+  "source": "manim/componenten/golflengte.py"
+}

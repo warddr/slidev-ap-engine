@@ -33,6 +33,10 @@ jobs:
           done
           test -s site/h01-intro/notes.html
           test ! -e site/componenten/notes.html
+          # de animatie van het voorbeeld (video, stappen, eindbeeld) gaat mee
+          for f in mp4 json png; do test -s "site/componenten/media/golflengte.$f"; done
+          # de letters zitten in het thema
+          ls site/componenten/assets | grep -q texgyreadventor-regular
       - uses: actions/upload-artifact@v7
         with:
           name: example-site

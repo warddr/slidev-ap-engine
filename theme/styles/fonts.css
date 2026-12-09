@@ -1,0 +1,43 @@
+/* Lettertypes zitten in het thema: een deck ziet er overal hetzelfde uit, ook in
+   de PDF die GitHub Actions maakt (ubuntu-latest heeft geen Century Gothic), en
+   de manim-animaties gebruiken dezelfde bestanden (manim/ap_manim.py).
+   - TeX Gyre Adventor (tekst): vrije kloon van URW Gothic / Century Gothic.
+     GUST Font License (fonts/GUST-FONT-LICENSE.txt).
+   - Source Sans Pro Semibold (koppen): Adobe, SIL Open Font License
+     (fonts/SourceSansPro-OFL.txt).
+   Er wordt niets van Google of een andere server geladen. */
+@font-face {
+  font-family: "TeX Gyre Adventor";
+  src: url("../fonts/texgyreadventor-regular.otf") format("opentype");
+  font-weight: 400;
+  font-style: normal;
+  font-display: block;
+}
+@font-face {
+  font-family: "TeX Gyre Adventor";
+  src: url("../fonts/texgyreadventor-bold.otf") format("opentype");
+  font-weight: 700;
+  font-style: normal;
+  font-display: block;
+}
+@font-face {
+  font-family: "TeX Gyre Adventor";
+  src: url("../fonts/texgyreadventor-italic.otf") format("opentype");
+  font-weight: 400;
+  font-style: italic;
+  font-display: block;
+}
+@font-face {
+  font-family: "TeX Gyre Adventor";
+  src: url("../fonts/texgyreadventor-bolditalic.otf") format("opentype");
+  font-weight: 700;
+  font-style: italic;
+  font-display: block;
+}
+@font-face {
+  font-family: "Source Sans Pro";
+  src: url("../fonts/SourceSansPro-Semibold.otf") format("opentype");
+  font-weight: 600;
+  font-style: normal;
+  font-display: block;
+}

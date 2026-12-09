@@ -52,8 +52,10 @@ npm run build:course -- --course ../iot-datalab --out dist/iot-datalab --base /i
 - `--decks les02-mqtt,les03-…`: enkel deze decks.
 - `--notes-mode presenter|external|inline`: notes-modus voor deze build.
 
-Lokaal bekijken: `python3 -m http.server -d dist 8000` en surf naar
-http://localhost:8000/iot-datalab/ (het pad moet overeenkomen met `--base`).
+Lokaal bekijken: `npm run serve -- dist` en surf naar
+http://localhost:4173/iot-datalab/ (het pad moet overeenkomen met `--base`).
+Niet met `python3 -m http.server`: die kan geen Range-verzoeken aan, en dan kan
+de browser in een animatie niet naar een stap springen (GitHub Pages kan dat wel).
 
 Te volle slides worden passend verkleind; de build meldt welke
 (`[ap-theme] slide 24 is te vol: verkleind tot 95 %`).
@@ -70,6 +72,9 @@ iot-datalab/
     les02-mqtt/
       index.md
       images/
+      media/                  # gerenderde animaties (npm run manim)
+  manim/                      # optioneel: manim-scènes, per deck een map
+    les02-mqtt/golflengte.py
   public/                     # optioneel: bestanden voor alle decks
   .github/workflows/deploy.yml
 ```
@@ -161,6 +166,7 @@ Zelfde namen en opties als de shortcodes van de Hugo-site:
 | `fragment="1"` | `v-click="2"` (op elke component) of een `<v-click>`-blok |
 | `math` | `$$ … $$` en `$ … $` (KaTeX) |
 | `note` | `:::notes` … `:::` |
+| — | `<Manim name steps height auto loop frame at />`, zie *Animaties (manim)* |
 
 Kleuren: `red`, `gray`, `orange`, `magenta`, `teal`, `green`.
 
@@ -182,6 +188,68 @@ elke client maakt **zelf** een verbinding met de broker
 Afbeeldingen staan naast het deck (`images/foto.jpg`). In Markdown
 (`![](images/foto.jpg)`) of in een component (`<ApImage src="images/foto.jpg" />`)
 werkt hetzelfde pad, ook op GitHub Pages.
+
+## Animaties (manim)
+
+Animaties met [manim](https://www.manim.community/), in de kleuren en letters
+van de slides. In de presentatie speelt elke klik één stap; in de PDF en het
+overzicht staat het laatste beeld. Voorbeeld: de slide *Animatie: manim* in
+`examples/course-repo/slides/componenten`.
+
+Eén keer, in de engine (Python 3.12, LaTeX en ffmpeg moeten er zijn):
+
+```bash
+cd manim && uv venv -p 3.12 .venv && uv pip install -p .venv -r requirements.txt
+```
+
+Een scène staat in de vakrepo, in `manim/<deck>/<naam>.py`, één scène per
+bestand. `<deck>` is de naam van de deckmap (`slides/<deck>/index.md`):
+
+```python
+from manim import Create, Write
+from ap_manim import RED, ApScene, formula, text, wave
+
+class Golflengte(ApScene):
+    def construct(self):
+        self.play(Create(wave(-6, 6, color=RED)))
+        self.step()                       # einde van stap 1: de slide wacht op een klik
+        self.play(Write(formula(r"\lambda = {c \over f}")))
+        self.step()
+```
+
+Renderen, vanuit de engine:
+
+```bash
+npm run manim -- ../iot-datalab/manim/les02-mqtt/golflengte.py                  # 1080p30
+npm run manim -- ../iot-datalab/manim/les02-mqtt/golflengte.py --quality draft  # snel nakijken (480p15)
+npm run manim -- ../iot-datalab/manim/les02-mqtt/golflengte.py --quality high   # 1440p60
+npm run manim -- ../iot-datalab/manim/les02-mqtt/golflengte.py --deck les03-…   # ook naar een ander deck
+```
+
+Het script zet `golflengte.mp4`, `.json` (waar elke stap eindigt) en `.png`
+(het laatste beeld) in `slides/les02-mqtt/media/` en toont de regel voor de
+slide:
+
+```md
+<Manim name="golflengte" :steps="2" />
+```
+
+- **Commit die drie bestanden.** De build (ook op GitHub) rendert niets: geen
+  LaTeX of manim op de runner. Een video is meestal 0,1–2 MB; elke nieuwe
+  render komt er in de git-geschiedenis bij.
+- Komt de slide in beeld, dan speelt stap 1 (`:auto="false"`: wachten op een
+  klik). Terugklikken toont het eindbeeld van de vorige stap, klikken op de
+  video herhaalt de stap. Opties: `height="480px"` (standaard 560px),
+  `:frame="false"` (geen rand), `loop` (één stap zonder einde), `at` (zoals bij
+  `v-click`).
+- `manim/ap_manim.py` leest de kleuren uit `theme/styles/index.css` (`RED`,
+  `TEAL`, …, `TEXT_COLOR`) en de letters uit `theme/fonts/`. Hulpjes: `text()`,
+  `title()`, `formula()`, `card()` (zoals `<Card>`), `wave()`. Voor 3D:
+  `ApThreeDScene`.
+- Hulpmodules van een vak mogen in `manim/` van de vakrepo (voor alle decks)
+  of in `manim/<deck>/`: die staan op het importpad.
+- Lokaal bekijken met `npm run serve` (zie *Een vak bouwen*), niet met
+  `python3 -m http.server`.
 
 ## Notes
 
@@ -314,9 +382,12 @@ linksonder (`ap-red-below-right.png`), Monokai voor code.
 - Basistekst 38 px (`--ap-font-size`), koppen in de grootte van toen: op een
   gewone slide is `#` 1,6 em (de `##` van de Hugo-decks), op een titel- of
   tussentitelslide is `#` 2,5 em en `##` 1,6 em.
-- Lettertypes zoals in Hugo: Century Gothic (tekst) en Source Sans Pro
-  (koppen), anders Helvetica/Arial. Geen webfonts: de decks laden niets van
-  Google of een andere externe server.
+- Lettertypes zoals in Hugo, maar meegeleverd in `theme/fonts/`: TeX Gyre
+  Adventor (tekst, een vrije Century Gothic, GUST Font License) en Source Sans
+  Pro Semibold (koppen, SIL OFL). Zo ziet een deck er overal hetzelfde uit, ook
+  de PDF van GitHub Actions (`ubuntu-latest` heeft geen Century Gothic), en
+  gebruiken de animaties dezelfde letters. Geen webfonts: de decks laden niets
+  van Google of een andere externe server.
 - Afbeeldingen van het thema staan in `theme/assets/` en worden mee gebundeld;
   `ap-theme/` in de root van de site (favicon, achtergrond van de vakpagina en
   `notes.html`) staat er één keer per vak.

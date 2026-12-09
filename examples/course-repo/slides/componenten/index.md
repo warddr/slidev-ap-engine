@@ -21,7 +21,7 @@ aiLabel: modified
 <Step color="teal" label="2">Cards, pijlen en klikken</Step>
 <Step color="green" label="3">Lay-out en afbeeldingen</Step>
 <Step color="orange" label="4">Tijdlijnen en balken</Step>
-<Step color="magenta" label="5">Diagrammen en formules</Step>
+<Step color="magenta" label="5">Diagrammen, formules en animaties</Step>
 <Step color="red" label="6">Accenten en media</Step>
 <Step color="gray" label="7">Presenteren: notes, AI-label, PDF</Step>
 </Timeline>
@@ -676,7 +676,7 @@ layout: section
 ---
 
 # Diagrammen en formules
-## Zonder afbeeldingen te tekenen
+## Zonder afbeeldingen te tekenen, en animaties
 
 ---
 
@@ -761,6 +761,51 @@ Ook in de lopende tekst: $\lambda = c / f$
 
 - LaTeX-notatie, gerenderd met KaTeX (zit in Slidev)
 - Een eenvoudige formule mag ook gewoon als tekst: **C = B · log₂(1 + S/N)**
+
+---
+
+# Animatie: manim
+
+<Manim name="golflengte" :steps="3" />
+
+:::notes
+- klik: de volgende stap speelt; terugklikken toont het eindbeeld van de vorige stap; klikken op de video herhaalt de stap
+:::
+
+---
+
+# Zo schrijf je dat: de scène
+
+`manim/componenten/golflengte.py` in de vakrepo
+
+```python
+from manim import Create, Write
+from ap_manim import RED, ApScene, formula, wave
+
+class Golflengte(ApScene):
+    def construct(self):
+        self.play(Create(wave(-6, 6, color=RED)))
+        self.step()                    # einde van stap 1
+        self.play(Write(formula(r"\lambda = {c \over f}")))
+        self.step()                    # einde van stap 2
+```
+
+- `ApScene`: wit, de kleuren en letters van de slides
+
+---
+
+# Zo schrijf je dat: renderen en tonen
+
+```bash
+npm run manim -- ../vak/manim/componenten/golflengte.py
+```
+
+```md
+<Manim name="golflengte" :steps="3" />
+```
+
+- Naast het deck komen `media/golflengte.mp4`, `.json` en `.png`: mee committen
+- Elke klik speelt één stap, in de PDF staat het laatste beeld
 
 ---
 layout: section
@@ -938,6 +983,7 @@ class: compact-table
 | `<Caption>` · `<Callout>` | *(geen)* · `color` |
 | `<ApAudio>` · `<ApYoutube>` | `src`, `caption` · `id`, `title`, `width` |
 | formules | `$$ … $$` als blok, `$ … $` in de tekst |
+| `<Manim>` | `name`, `steps`, `height`, `auto`, `loop`, `frame` |
 | `v-click` · `:::notes` | op elke component of als `<v-click>`-blok · notes tot `:::` |
 
 ---

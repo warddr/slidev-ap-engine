@@ -5,16 +5,23 @@
    16:9 (1556×875) en vult het scherm met achtergrond en driehoek, de inhoud
    staat in een kolom van 1200 px breed in het midden (reveal: 1200×875). */
 
+@import "./fonts.css";
+
 :root {
-  /* Officiële AP-themakleuren, gemeten in het PowerPoint-sjabloon. */
+  /* Officiële AP-themakleuren, gemeten in het PowerPoint-sjabloon.
+     manim/ap_manim.py leest ze hier (elke --ap-…: #rrggbb), zodat de
+     animaties dezelfde kleuren hebben. */
   --ap-red: #ad0f0a;
   --ap-gray: #404040;
+  --ap-light-gray: #e7e6e6;
   --ap-orange: #f69b00;
   --ap-magenta: #ae1073;
   --ap-teal: #009eae;
   --ap-green: #1d9759;
+  --ap-text: #222222;
   --ap-font-size: 38px;
-  --ap-main-font: "Century Gothic", Helvetica, sans-serif;
+  /* meegeleverd (fonts.css): TeX Gyre Adventor is een vrije Century Gothic */
+  --ap-main-font: "TeX Gyre Adventor", "Century Gothic", Helvetica, sans-serif;
   --ap-heading-font: "Source Sans Pro", Helvetica, sans-serif;
   --ap-code-font: monospace;
   --ap-link-color: #42affa;
@@ -38,7 +45,7 @@
   height: 100%;
   overflow: hidden;
   background: #fff;
-  color: #222;
+  color: var(--ap-text);
   font-family: var(--ap-main-font);
   font-size: var(--ap-font-size);
   font-weight: 400;
@@ -487,3 +494,16 @@ html.ap-blackout::after {
   border: 0;
   margin: 20px 0;
 }
+
+/* Manim: een animatie die per klik één stap verder speelt (components/Manim.vue) */
+.ap-manim { position: relative; display: flex; flex-direction: column; align-items: center; justify-content: center; min-height: 0; }
+.ap-manim-screen { position: relative; max-width: 100%; min-height: 0; display: flex; }
+.ap-manim video,
+.ap-manim img { display: block; margin: 0; max-width: 100%; max-height: var(--ap-manim-height, 560px); object-fit: contain; background: #fff; }
+.ap-manim.frame video,
+.ap-manim.frame img { border: 3px solid var(--ap-light-gray); }
+.ap-manim-steps { display: flex; gap: 10px; margin-top: 14px; height: 14px; }
+.ap-manim-steps span { width: 14px; height: 14px; border-radius: 50%; background: var(--ap-light-gray); }
+.ap-manim-steps span.on { background: var(--ap-red); }
+.ap-manim-missing { border: 4px dashed var(--ap-light-gray); padding: 40px 56px; font-size: 0.7em; line-height: 1.5; }
+.ap-manim-missing code { font-size: 0.6em; }

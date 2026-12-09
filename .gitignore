@@ -3,3 +3,6 @@ dist/
 .slidev-work/
 .DS_Store
 *.log
+manim/.venv/
+manim/.media/
+__pycache__/
