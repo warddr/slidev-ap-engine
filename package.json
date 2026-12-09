@@ -1,9 +1,9 @@
 {
   "name": "slidev-ap-engine",
-  "version": "0.6.0",
+  "version": "0.7.0",
   "private": true,
   "type": "module",
-  "description": "Central Slidev build engine and AP theme for course slide decks.",
+  "description": "Slides in Markdown in de huisstijl van AP Hogeschool: Slidev-thema en build-engine voor cursusdecks.",
   "engines": {
     "node": ">=22.12.0"
   },

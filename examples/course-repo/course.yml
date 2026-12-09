@@ -1,8 +1,10 @@
-# Voorbeeld van een vakrepo. Alles hieronder is optioneel; de metadata van
-# elk deck staat in de front matter van zijn Markdown-bestand.
+# Voorbeeld van een vakrepo. Alles is optioneel; de gegevens van elk deck
+# (titel, volgorde, …) staan in de front matter van zijn index.md.
 title: Slidev AP-engine — voorbeeld
 author: Ward De Ridder
 date: "2026"
-# external: notes worden notes.html (cursusmateriaal)
-# presenter: notes enkel in de sprekersweergave (toets S)
-notesMode: external
+# Wat er met :::notes gebeurt:
+#   external (standaard): een aparte pagina notes.html (cursusmateriaal)
+#   presenter: enkel in de sprekersweergave (toets S)
+#   inline: als kader op de slide én in notes.html
+# notesMode: presenter

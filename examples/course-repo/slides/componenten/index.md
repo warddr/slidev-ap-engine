@@ -5,7 +5,7 @@ notesMode: presenter
 aiLabel: modified
 ---
 
-# Waarvoor dient deze deck?
+# Waarvoor dient dit deck?
 
 - Een levende referentie van alles wat het AP-thema van de engine aanbiedt
 - Elk onderdeel: eerst hoe het **eruitziet**, dan de **markdown-code** ervoor
@@ -858,7 +858,7 @@ layout: section
 <ApYoutube id="SfckoIBCgWo" title="Titel van de video" width="70%" />
 ```
 
-- `id` = het stuk na `watch?v=`; volledig scherm via de knop in de speler
+- `id` = het stuk na `watch?v=` of de hele link (ook met `?t=90`); volledig scherm via de knop in de speler
 - `width` is standaard 70 % — via youtube-nocookie.com, dus geen tracking-cookies
 
 ---
@@ -903,8 +903,8 @@ Slash-notatie: **/26**
 :::
 ```
 
-- Notes zijn **enkel** zichtbaar in de sprekersweergave — niet op de slide en niet in de PDF
-- Met `notesMode: external` in `course.yml` worden ze een aparte pagina `notes.html` (cursusmateriaal)
+- Standaard (`notesMode: external`) worden ze een aparte pagina `notes.html` (cursusmateriaal), gelinkt vanop het titelblad
+- Met `notesMode: presenter` (zoals in dit deck) staan ze **enkel** in de sprekersweergave — niet op de slide en niet in de PDF
 
 :::notes
 - dit is een voorbeeld van een speaker note: druk op S om hem te zien
@@ -961,13 +961,13 @@ class: compact-table
 
 | Component | Belangrijkste attributen |
 |---|---|
-| `layout: section` · `class: compact-table` | front matter van een slide |
+| `layout: section` · `two-cols` · `class: compact-table` · `text-sm` | front matter van een slide |
 | `<Cards>` / `<Card>` | `color`, `icon`, `value`, `title`, `outline`, `bare`, `stat`, `width` (op `Card`), `stack` (op `Cards`) |
 | `<CardArrow>` | `text` (standaard `→`) |
-| `<SnakeArrow>` | `text` (standaard `↓`), `columns`, `under` |
+| `<SnakeArrow>` | `text` (standaard `↓`), `columns`, `under`, `arrows` |
 | `<Timeline>` / `<Step>` | `color`, `label`, `icon` |
 | `<HTimeline>` / `<Point>` | `year`, `color` (op `Point`) |
-| `<Bar>` / `<Segment>` | `width`, `label`, `sublabel` (op `Bar`), `color`, `title`, `width` (op `Segment`) |
+| `<Bar>` / `<Segment>` | `width` (standaard 85 %, of `auto`), `label`, `sublabel` (op `Bar`), `color`, `title`, `width` (op `Segment`) |
 
 ---
 class: compact-table
@@ -977,13 +977,13 @@ class: compact-table
 
 | Component | Belangrijkste attributen |
 |---|---|
-| `<ApImage>` | `src`, `alt`, `width`+`maxwidth`, `zoom` |
+| `<ApImage>` | `src`, `alt`, `width`+`maxwidth`, `height`, `zoom` |
 | `<Split>` | `src`, `side`, `width`, `height`, `position`, `alt` |
 | `<Columns>` / `<Column>` | `width` (op `Column`) |
-| `<Caption>` · `<Callout>` | *(geen)* · `color` |
-| `<ApAudio>` · `<ApYoutube>` | `src`, `caption` · `id`, `title`, `width` |
+| `<Caption>` · `<Callout>` | *(geen)* · `color` (standaard oranje) |
+| `<ApAudio>` · `<ApYoutube>` | `src`, `caption` · `id` (of link), `title`, `width`, `start` |
 | formules | `$$ … $$` als blok, `$ … $` in de tekst |
-| `<Manim>` | `name`, `steps`, `height`, `auto`, `loop`, `frame` |
+| `<Manim>` | `name`, `steps`, `height`, `auto`, `loop`, `frame`, `at`, `alt` |
 | `v-click` · `:::notes` | op elke component of als `<v-click>`-blok · notes tot `:::` |
 
 ---

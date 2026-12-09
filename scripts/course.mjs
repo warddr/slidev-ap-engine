@@ -17,6 +17,7 @@ import {
   splitFrontmatter,
   normalizeRelativeAssetPaths,
   normalizeCodeLanguages,
+  normalizeRevealClasses,
   injectFrontmatter,
   splitCodeFences,
   collapseBlankLines,
@@ -53,6 +54,7 @@ export async function loadCourse(courseDir, { includeDrafts = false } = {}) {
   }
 
   const normalized = []
+  let skippedDrafts = 0
   for (const [index, deck] of decks.entries()) {
     const file = deck.file || deck.path
     if (!file) throw new UserError('course.yml: elk deck onder decks: heeft een file: nodig (bv. file: slides/les01/index.md).')
@@ -62,7 +64,10 @@ export async function loadCourse(courseDir, { includeDrafts = false } = {}) {
     const fm = parseYamlObject(frontmatter, file)
 
     const draft = fm.publish === false || fm.draft === true || deck.publish === false || deck.draft === true
-    if (draft && !includeDrafts) continue
+    if (draft && !includeDrafts) {
+      skippedDrafts++
+      continue
+    }
 
     const name = path.basename(file, '.md')
     const defaultSlug = isFolderEntry(file) ? path.basename(path.dirname(absolute)) : name
@@ -90,12 +95,12 @@ export async function loadCourse(courseDir, { includeDrafts = false } = {}) {
 
   const slugs = new Map()
   for (const deck of normalized) {
-    if (slugs.has(deck.slug)) throw new Error(`Twee decks met dezelfde slug "${deck.slug}": ${slugs.get(deck.slug)} en ${deck.file}. Zet een eigen slug in de front matter.`)
+    if (slugs.has(deck.slug)) throw new UserError(`Twee decks met dezelfde slug "${deck.slug}": ${slugs.get(deck.slug)} en ${deck.file}. Zet een eigen slug in de front matter.`)
     slugs.set(deck.slug, deck.file)
   }
 
   if (!normalized.length) {
-    throw new UserError(`Geen decks gevonden in ${path.join(courseDir, 'slides')}${includeDrafts ? '' : ' (decks met draft: true tellen niet mee)'}. Zet elk deck in slides/<naam>/index.md.`)
+    throw new UserError(`Geen decks gevonden in ${path.join(courseDir, 'slides')}${skippedDrafts ? ` (${skippedDrafts} met draft: true tellen niet mee)` : ''}. Zet elk deck in slides/<naam>/index.md.`)
   }
 
   const firstDeck = normalized[0]
@@ -239,7 +244,10 @@ export async function renderDeck({ config, deck, base, siteBase = base, notesMod
   })
 
   const unknownLanguages = new Set()
-  const markdown = injectFrontmatter(normalizeCodeLanguages(normalizeRelativeAssetPaths(content), unknownLanguages), headmatter)
+  const revealClasses = new Set()
+  const markdown = injectFrontmatter(normalizeCodeLanguages(normalizeRelativeAssetPaths(normalizeRevealClasses(content, revealClasses)), unknownLanguages), headmatter)
+  if (revealClasses.size)
+    console.warn(`[engine] ${deck.slug}: reveal.js-klassen ${[...revealClasses].join(' ')} omgezet (titel past vanzelf, afbeelding wordt <ApImage>); mogen weg uit de Markdown`)
   if (unknownLanguages.size)
     console.warn(`[engine] ${deck.slug}: codeblok in een taal die Shiki niet kent (${[...unknownLanguages].join(', ')}), getoond als gewone tekst`)
   const placed = placeNotes(markdown, extracted.notes, notesMode)

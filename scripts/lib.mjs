@@ -33,11 +33,14 @@ export function runMain(main) {
 }
 
 // Opties van de commandolijn. Een onbekende optie (bv. --deck in plaats van
-// --decks) is een fout, geen stille gok. --help toont `usage`.
-export function readCli(argv, options, usage) {
+// --decks) is een fout, geen stille gok. --help toont `usage`. Met
+// `positionals` mag er zoveel losse argumenten volgen (in values._).
+export function readCli(argv, options, usage, { positionals = 0 } = {}) {
   let parsed
   try {
-    parsed = parseNodeArgs({ args: argv, options: { ...options, help: { type: 'boolean', short: 'h' } }, strict: true, allowPositionals: false })
+    parsed = parseNodeArgs({ args: argv, options: { ...options, help: { type: 'boolean', short: 'h' } }, strict: true, allowPositionals: positionals > 0 })
+    if (parsed.positionals.length > positionals)
+      throw Object.assign(new Error(`Unexpected argument '${parsed.positionals[positionals]}'`), { code: 'ERR_PARSE_ARGS_UNEXPECTED_POSITIONAL' })
   }
   catch (err) {
     const what = err.code === 'ERR_PARSE_ARGS_UNKNOWN_OPTION' ? 'onbekende optie'
@@ -49,7 +52,7 @@ export function readCli(argv, options, usage) {
     console.log(usage)
     process.exit(0)
   }
-  return parsed.values
+  return { ...parsed.values, _: parsed.positionals }
 }
 
 export async function readTextIfExists(file) {
@@ -165,6 +168,25 @@ export function normalizeCodeLanguages(markdown, unknown = new Set()) {
         return `${open}text`
       })
     })
+    .join('')
+}
+
+// reveal.js-klassen uit de Hugo-decks: `## Titel{.r-fit-text}` en
+// `![](images/x.png){.r-stretch}`. Slidev kent die schrijfwijze niet en toonde
+// ze als tekst. Een te volle slide verkleint het thema zelf (ApFitContent), en
+// een <ApImage> vult vanzelf de vrije ruimte, zoals r-stretch. `found` krijgt
+// de klassen die omgezet werden.
+export function normalizeRevealClasses(markdown, found = new Set()) {
+  return splitCodeFences(String(markdown || ''))
+    .map(part => part.code ? part.text : part.text
+      .replace(/^(#{1,6}[ \t].*?)[ \t]*\{\.r-fit-text\}[ \t]*$/gm, (_, heading) => {
+        found.add('{.r-fit-text}')
+        return heading
+      })
+      .replace(/!\[([^\]]*)\]\(([^)\s]+)\)\{\.r-stretch\}/g, (_, alt, src) => {
+        found.add('{.r-stretch}')
+        return `<ApImage src="${src}" alt="${alt.replace(/"/g, '&quot;')}" />`
+      }))
     .join('')
 }
 

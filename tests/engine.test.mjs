@@ -5,7 +5,7 @@ import { mkdtemp, mkdir, rm, writeFile } from 'node:fs/promises'
 import os from 'node:os'
 import path from 'node:path'
 import { after, describe, test } from 'node:test'
-import { checkOutDir, normalizeCodeLanguages, splitFrontmatter, UserError } from '../scripts/lib.mjs'
+import { checkOutDir, normalizeCodeLanguages, normalizeRevealClasses, splitFrontmatter, UserError } from '../scripts/lib.mjs'
 import { extractNotes, findDeckFiles, loadCourse, renderDeck } from '../scripts/course.mjs'
 import { convertHugoDeck } from '../scripts/migrate-hugo-to-slidev.mjs'
 
@@ -66,6 +66,15 @@ describe('normalizeCodeLanguages', () => {
     const out = normalizeCodeLanguages('```flux\nx\n```\n```Python {1}\ny\n```\n```\nz\n```\n', unknown)
     assert.equal(out, '```text\nx\n```\n```python {1}\ny\n```\n```\nz\n```\n')
     assert.deepEqual([...unknown], ['flux'])
+  })
+})
+
+describe('normalizeRevealClasses', () => {
+  test('r-fit-text weg, r-stretch wordt ApImage, niet in code', () => {
+    const found = new Set()
+    const out = normalizeRevealClasses('## Titel{.r-fit-text}\n![hidden "node"](./images/h.png){.r-stretch}\n```md\n## X{.r-fit-text}\n```\n', found)
+    assert.equal(out, '## Titel\n<ApImage src="./images/h.png" alt="hidden &quot;node&quot;" />\n```md\n## X{.r-fit-text}\n```\n')
+    assert.deepEqual([...found], ['{.r-fit-text}', '{.r-stretch}'])
   })
 })
 

@@ -1,0 +1,12 @@
+{
+  "name": "mijn-vak",
+  "private": true,
+  "description": "Slides van een vak, gebouwd met slidev-ap-engine (verwacht in ../slidev-ap-engine).",
+  "scripts": {
+    "dev": "node ../slidev-ap-engine/scripts/preview-course.mjs --course .",
+    "build": "node ../slidev-ap-engine/scripts/build-course.mjs --course . --out dist/mijn-vak --base /mijn-vak/",
+    "build:fast": "node ../slidev-ap-engine/scripts/build-course.mjs --course . --out dist/mijn-vak --base /mijn-vak/ --skip-export",
+    "serve": "node ../slidev-ap-engine/node_modules/vite/bin/vite.js preview --outDir dist",
+    "manim": "node ../slidev-ap-engine/scripts/manim.mjs"
+  }
+}

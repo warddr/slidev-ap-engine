@@ -8,10 +8,11 @@ import fse from 'fs-extra'
 import { engineRoot, readCli, runMain, runSlidev, UserError } from './lib.mjs'
 import { loadCourse, prepareDeckWorkdir, renderDeck, syncDeckFile, deckEntry, normalizeNotesMode, COURSE_DIRS } from './course.mjs'
 
-const USAGE = `Gebruik: npm run preview:course -- --course <vakrepo> --deck <slug> [opties]
+const USAGE = `Gebruik: npm run preview:course -- --course <vakrepo> [--deck] <slug> [opties]
 
   --course <map>        de vakrepo (standaard: de huidige map)
-  --deck <slug>         het deck (standaard: het eerste); ook decks met draft: true
+  --deck <slug>         het deck (standaard: het eerste); ook decks met draft: true.
+                        --deck mag weg: npm run preview:course -- --course ../vak les02
   --port <nummer>       poort van de preview (standaard: 3030)
   --notes-mode <modus>  external, presenter of inline
   -h, --help            deze uitleg`
@@ -22,7 +23,9 @@ async function main() {
     'deck': { type: 'string' },
     'port': { type: 'string' },
     'notes-mode': { type: 'string' },
-  }, USAGE)
+  }, USAGE, { positionals: 1 })
+  if (args._[0] && args.deck) throw new UserError(`Twee decks: --deck ${args.deck} en ${args._[0]}. Kies er één.`)
+  args.deck ||= args._[0]
   const courseDir = path.resolve(args.course || process.cwd())
   const port = String(args.port || '3030')
   const notesMode = args['notes-mode'] ? normalizeNotesMode(args['notes-mode']) : undefined

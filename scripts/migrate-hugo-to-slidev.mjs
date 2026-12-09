@@ -17,7 +17,7 @@ import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import YAML from 'yaml'
 import fse from 'fs-extra'
-import { readCli, runMain, splitCodeFences, collapseBlankLines, UserError } from './lib.mjs'
+import { readCli, runMain, splitCodeFences, collapseBlankLines, normalizeRevealClasses, UserError } from './lib.mjs'
 
 const USAGE = `Gebruik: npm run migrate:hugo -- --input <deck/_index.md | vakmap> --output <slides/deck/index.md | slides> [--force]
 
@@ -260,6 +260,9 @@ function convertMarkdown(text, warn) {
   text = text.replace(/\{\{<\s*math\s+"((?:[^"\\]|\\.)*)"\s*\/?>\}\}/g, (_, f) => `$${f.replace(/\\"/g, '"')}$`)
   // Ge-escapete shortcodes in inline code: `{{</* card */>}}`
   text = convertEscapedExamples(text)
+  // {.r-fit-text} achter een titel, {.r-stretch} achter een afbeelding
+  text = normalizeRevealClasses(text)
+  for (const cls of text.match(/\{\.[\w-]+\}/g) || []) warn(`klasse ${cls} niet omgezet`)
 
   const parts = []
   const re = /\{\{<\s*([\s\S]*?)\s*>\}\}|\{\{%\s*([\s\S]*?)\s*%\}\}/g

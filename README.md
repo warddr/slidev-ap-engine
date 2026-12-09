@@ -1,130 +1,167 @@
 # slidev-ap-engine
 
-Centrale build-engine en AP-huisstijl voor Slidev-cursuspresentaties.
+Slides voor je lessen in Markdown, in de huisstijl van AP Hogeschool. Je
+schrijft per les één Markdown-bestand; deze engine maakt er een presentatie
+(in de browser) en een PDF van, plus een pagina met alle lessen van het vak,
+en zet alles online via GitHub Pages.
+
+Bedoeld voor collega's van AP Hogeschool. Vragen, fouten of wensen:
+[maak een issue](https://github.com/warddr/slidev-ap-engine/issues).
+
+- Gebouwd op [Slidev](https://sli.dev): alles wat Slidev kan (code met
+  kleuren, formules, diagrammen, klikken die tekst stap voor stap tonen, een
+  sprekersweergave met notities en timer) werkt ook hier.
+- Bouwstenen in AP-stijl: kaartjes, tijdlijnen, balken, kaders, afbeeldingen,
+  video, animaties. Het deck `examples/course-repo/slides/componenten` toont
+  ze allemaal, telkens met de code ernaast.
+- Een vak staat in een eigen repo (de *vakrepo*) met enkel Markdown en
+  afbeeldingen; de engine staat er los van. Bijwerken van de engine = alle
+  vakken krijgen de verbetering.
 
 ```text
-slidev-ap-engine/       # build, thema, scripts, workflows
-iot-datalab/            # enkel inhoud (een vakrepo)
-cursus-wireless/        # enkel inhoud
+werkmap/
+  slidev-ap-engine/      ← deze repo: thema, scripts, workflow
+  mijn-vak/              ← jouw vakrepo: slides/, course.yml
 ```
 
-Een vakrepo bevat enkel Markdown en afbeeldingen. Deze engine maakt er per deck
-een Slidev-presentatie en een PDF van, plus een vakpagina met alle decks, en
-publiceert alles via GitHub Pages van de vakrepo.
+**Inhoud**: [Snel aan de slag](#snel-aan-de-slag) ·
+[Installatie](#installatie) · [Een deck schrijven](#een-deck-schrijven) ·
+[Bekijken en bouwen](#bekijken-en-bouwen) ·
+[Publiceren op GitHub Pages](#publiceren-op-github-pages) ·
+[Presenteren](#presenteren) · [Animaties met manim](#animaties-met-manim) ·
+[De engine bijwerken](#de-engine-bijwerken) ·
+[Problemen en hulp](#problemen-en-hulp) · [Licenties](#licenties-en-bronnen)
 
-De decks zien eruit zoals de reveal.js-decks van de Hugo-site (AP-kleuren uit
-de PowerPoint-template `24_TEM_AP_Presentatie_algemeen.pptx`, rode
-titelslides, AP-driehoek linksonder), met dezelfde bouwstenen (cards,
-tijdlijnen, balken, callouts, …): alles wat daar een shortcode was, is hier
-een Vue-component met dezelfde naam en dezelfde opties. `examples/course-repo/slides/componenten` toont ze allemaal.
+## Snel aan de slag
+
+Met Git en Node.js geïnstalleerd (zie [Installatie](#installatie)):
+
+```bash
+git clone https://github.com/warddr/slidev-ap-engine.git
+cd slidev-ap-engine
+npm ci
+cd ..
+```
+
+Een nieuw vak begint als kopie van het voorbeeld, naast de engine:
+
+```bash
+cp -r slidev-ap-engine/examples/course-repo mijn-vak          # macOS, Linux, Git Bash
+Copy-Item -Recurse slidev-ap-engine\examples\course-repo mijn-vak   # PowerShell
+```
+
+```bash
+cd mijn-vak
+npm run dev -- h01-intro
+```
+
+De browser opent http://localhost:3030 met het deck `slides/h01-intro/index.md`.
+Bewaar je dat bestand, dan volgt de browser meteen. In het voorbeeld staan ook
+`package.json` (de korte commando's), een `README.md` en de workflow om te
+publiceren; vervang daarin `mijn-vak` door de naam van je repo.
 
 ## Installatie
 
-Node.js 22.12 of nieuwer (Slidev 53).
+Nodig: [Git](https://git-scm.com) en [Node.js](https://nodejs.org) 22.12 of
+nieuwer (de LTS-versie van nodejs.org is goed).
+
+| | |
+|---|---|
+| Windows | `winget install Git.Git OpenJS.NodeJS.LTS` (of de installers van de websites) |
+| macOS | `brew install git node` |
+| Linux | Node.js van je distributie (als die 22.12+ heeft) of via [nvm](https://github.com/nvm-sh/nvm) |
+
+Dan, in de engine:
 
 ```bash
-cd slidev-ap-engine
 npm ci
-npx playwright install chromium   # enkel nodig voor de PDF-export
+npx playwright install chromium     # enkel om lokaal PDF's te maken
 ```
 
 Gebruik `npm ci`, niet `npm install`: dat installeert exact de versies uit
-`package-lock.json`. Zie *Afhankelijkheden bijwerken* hieronder.
+`package-lock.json`, dezelfde als op GitHub.
 
-## Een deck bekijken tijdens het schrijven
+Paden met spaties (OneDrive) en Windows zonder WSL werken. In Git Bash op
+Windows: zie *Problemen* voor `--base`.
 
-```bash
-npm run preview:course -- --course ../iot-datalab --deck les02-mqtt
-```
+## Een deck schrijven
 
-Opent Slidev op http://localhost:3030. Bewaar je het deck (of een afbeelding
-ernaast), dan volgt de browser vanzelf. In de vakrepo kan het korter, zie de
-README daar (`npm run dev -- les02-mqtt`).
-
-## Een vak bouwen
-
-```bash
-npm run build:course -- --course ../iot-datalab --out dist/iot-datalab --base /iot-datalab/
-```
-
-- `--base`: het pad waarop de site komt. Voor GitHub Pages is dat `/<reponaam>/`.
-- `--skip-export`: geen PDF's, veel sneller tijdens het debuggen.
-- `--decks les02-mqtt,les03-…`: enkel deze decks.
-- `--notes-mode presenter|external|inline`: notes-modus voor deze build.
-
-Lokaal bekijken: `npm run serve -- dist` en surf naar
-http://localhost:4173/iot-datalab/ (het pad moet overeenkomen met `--base`).
-Niet met `python3 -m http.server`: die kan geen Range-verzoeken aan, en dan kan
-de browser in een animatie niet naar een stap springen (GitHub Pages kan dat wel).
-
-Te volle slides worden passend verkleind; de build meldt welke
-(`[ap-theme] slide 24 is te vol: verkleind tot 95 %`).
-
-## Structuur van een vakrepo
+### Structuur van een vakrepo
 
 ```text
-iot-datalab/
-  course.yml                  # optioneel: vaknaam, auteur, notes-modus
+mijn-vak/
+  course.yml                  # optioneel: vaknaam, auteur, …
   slides/
-    les01-waarom-energiemanagement/
-      index.md                # het deck
+    les01-intro/
+      index.md                # het deck: de slides van één les
       images/                 # afbeeldingen van dit deck
     les02-mqtt/
       index.md
-      images/
-      media/                  # gerenderde animaties (npm run manim)
-  manim/                      # optioneel: manim-scènes, per deck een map
-    les02-mqtt/golflengte.py
+      opdracht.md             # gewoon een bestand bij het deck, geen deck
+      images/  audio/  media/
+  manim/                      # optioneel: animaties, per deck een map
   public/                     # optioneel: bestanden voor alle decks
   .github/workflows/deploy.yml
 ```
 
-Elk `slides/**/*.md`-bestand is een deck. Heet het bestand `index.md`, dan is
-de mapnaam de slug (de URL); anders de bestandsnaam.
-
-### course.yml
-
-```yaml
-title: IoT DataLab
-description: Energiemanagement & DevOps — graduaat IoT
-author: Ward De Ridder
-date: 2026–2027
-notesMode: presenter      # zie Notes
-headmatter:               # extra Slidev-opties voor elk deck van het vak
-  aiLabel: modified
-```
+Elke map in `slides/` met een `index.md` is een deck; de mapnaam is het adres
+(`…/les02-mqtt/`). Een los bestand `slides/les03.md` mag ook (adres
+`…/les03/`); zijn afbeeldingen staan dan in `slides/images/`, gedeeld met de
+andere losse decks. Andere `.md`-bestanden in een deckmap horen bij dat deck;
+`slides/README.md` wordt overgeslagen.
 
 ### Front matter van een deck
 
+Bovenaan `index.md`:
+
 ```md
 ---
-title: Les 2 — MQTT
+title: "Les 2: MQTT"
 order: 2
-aiLabel: modified
 ---
 
-# Eerste inhoudsslide
+# Eerste slide
 ```
 
-| Veld | Doel |
+| Veld | |
 |---|---|
-| `title` | titel van de les, op het automatische AP-titelblad en de vakpagina |
-| `course` | vaknaam (standaard die uit `course.yml`) |
+| `title` | titel van de les, op het titelblad en de vakpagina (met een `:` erin: tussen aanhalingstekens) |
 | `order` | volgorde op de vakpagina |
-| `slug` | URL van het deck (standaard map- of bestandsnaam) |
-| `aiLabel` | EU-icoon voor AI-inhoud rechtsboven op de titelslide: `modified`, `generated` of `ai` |
-| `notesMode` | `presenter`, `external` of `inline` (zie Notes) |
+| `slug` | adres van het deck (standaard de mapnaam) |
+| `course`, `author`, `date` | standaard die uit `course.yml` |
+| `aiLabel` | EU-icoon voor AI-inhoud rechtsboven op het titelblad: `modified`, `generated` of `ai` |
+| `notesMode` | wat er met de notities gebeurt, zie [Notities](#notities) |
 | `titlePage` | `false` = geen automatisch titelblad |
-| `draft` / `publish: false` | deck niet bouwen |
+| `draft: true` | niet publiceren (de preview toont het wel) |
 
-Andere velden gaan gewoon naar Slidev (bv. `aspectRatio`, `fonts`).
+Andere velden gaan naar Slidev (bv. `transition: fade`). De engine maakt zelf
+het titelblad (rood, met vak, les en auteur), met knoppen naar de PDF en de
+notities.
 
-## Slides schrijven
+### course.yml
+
+Alles is optioneel:
+
+```yaml
+title: IoT DataLab                      # vaknaam, op elk titelblad
+description: Energiemanagement & DevOps # op de vakpagina
+author: Voornaam Achternaam
+date: 2026–2027
+notesMode: presenter                    # voor alle decks
+titlePage: true
+headmatter:                             # Slidev-opties voor elk deck
+  aiLabel: modified
+```
+
+Een lijst `decks:` met `file:` (en eventueel `title`, `slug`, `order`,
+`draft`) legt vast welke decks er zijn, in plaats van alles in `slides/`.
+
+### Slides en lay-outs
 
 ```md
 # Gewone slide
 
-- Een nieuwe slide begint na elke lijn ---
+- Een nieuwe slide begint na elke lijn met ---
 
 ---
 layout: section
@@ -134,45 +171,54 @@ layout: section
 ## Nieuw hoofdstuk
 
 ---
-class: compact-table
+layout: two-cols
 ---
 
-# Slide met een grote tabel
+# Titel over de volle breedte
+
+links
+
+::right::
+
+rechts
 ```
 
-- `#` is de slidetitel (hoofdletters, AP-rood, gecentreerd).
-- Front matter van een slide staat **meteen** na de `---`; een gewone slide
-  begint met een lege regel na `---`.
-- `layout: section` = rode tussentitel: `#` groot, `##` zo groot als een
-  slidetitel (zoals `## ☕ Pauze` in de Hugo-decks). Er zijn ook `two-cols`
-  en `blank`.
+- `#` is de titel van de slide (hoofdletters, AP-rood, gecentreerd).
+- De front matter van een slide staat **meteen** na de `---`; een gewone slide
+  begint met een lege regel.
+- Lay-outs in AP-stijl: `default`, `section` (rode tussentitel), `two-cols`
+  (met `::right::`; zonder loopt de tekst over twee kolommen),
+  `two-cols-header`, `center`, `end`, `blank`. Andere lay-outs van Slidev
+  werken, maar zonder AP-opmaak.
+- Een volle slide: `class: text-sm` (alles iets kleiner) of
+  `class: compact-table` (grote tabel). Loopt een slide toch over, dan
+  verkleint het thema ze tot ze past (zie *Problemen*).
+- Codeblokken krijgen kleuren; een taal die Slidev niet kent (` ```flux `)
+  wordt gewone tekst, de build meldt welke.
 
 ### Componenten
 
-Zelfde namen en opties als de shortcodes van de Hugo-site:
-
-| Hugo-shortcode | Component |
+| Component | Opties |
 |---|---|
-| `cards` / `card` | `<Cards>` / `<Card color icon value title outline bare stat width>` |
-| `arrow` · `snakearrow` | `<CardArrow />` · `<SnakeArrow />` |
-| `timeline` / `step` | `<Timeline>` / `<Step color label icon>` |
-| `htimeline` / `point` | `<HTimeline>` / `<Point year color>` |
-| `bar` / `segment` | `<Bar width label sublabel>` / `<Segment color width title>` |
-| `columns` / `column` | `<Columns>` / `<Column width>` |
-| `image` | `<ApImage src alt width maxwidth zoom />` |
-| `split` | `<Split src side width height position>` |
-| `callout` · `caption` | `<Callout color>` · `<Caption>` |
-| `audio` · `youtube` | `<ApAudio src caption />` · `<ApYoutube id title width />` |
-| `fragment="1"` | `v-click="2"` (op elke component) of een `<v-click>`-blok |
-| `math` | `$$ … $$` en `$ … $` (KaTeX) |
-| `note` | `:::notes` … `:::` |
-| — | `<Manim name steps height auto loop frame at />`, zie *Animaties (manim)* |
+| `<Cards>` / `<Card>` | `stack` (onder elkaar) / `color`, `icon`, `value`, `title`, `outline`, `bare`, `stat`, `width` |
+| `<CardArrow />` · `<SnakeArrow />` | `text` · `text`, `columns`, `under`, `arrows` |
+| `<Timeline>` / `<Step>` | / `color`, `label`, `icon` |
+| `<HTimeline>` / `<Point>` | / `year`, `color` |
+| `<Bar>` / `<Segment>` | `width` (standaard 85 %, of `auto`), `label`, `sublabel` / `color`, `width`, `title` |
+| `<Columns>` / `<Column>` | / `width` |
+| `<ApImage />` | `src`, `alt`, `width` + `maxwidth`, `height`, `zoom` |
+| `<Split>` | `src`, `alt`, `side`, `width`, `height`, `position` |
+| `<Callout>` · `<Caption>` | `color` (standaard oranje) · |
+| `<ApAudio />` · `<ApYoutube />` | `src`, `caption` · `id` (of de hele link), `title`, `width`, `start` |
+| `<Manim />` | `name`, `steps`, `auto`, `height`, `loop`, `frame`, `at`, `alt`: zie [Animaties](#animaties-met-manim) |
+| `<ApSwatches />` | de zes themakleuren |
 
-Kleuren: `red`, `gray`, `orange`, `magenta`, `teal`, `green`.
+Kleuren: `red`, `gray`, `orange`, `magenta`, `teal`, `green`. Klikken:
+`v-click` op elke component, of een `<v-click>`-blok. Formules: `$$ … $$` en
+`$ … $` (KaTeX). Diagrammen: een codeblok ` ```mermaid `.
 
 Eén regel om te onthouden: **Markdown in een component krijgt een lege regel
-ervoor en erna**, anders verwerkt Slidev het niet als Markdown. Korte platte
-tekst mag op één regel.
+ervoor en erna**. Korte platte tekst mag op één regel.
 
 ```md
 <Cards>
@@ -185,29 +231,146 @@ elke client maakt **zelf** een verbinding met de broker
 </Cards>
 ```
 
-Afbeeldingen staan naast het deck (`images/foto.jpg`). In Markdown
-(`![](images/foto.jpg)`) of in een component (`<ApImage src="images/foto.jpg" />`)
-werkt hetzelfde pad, ook op GitHub Pages.
+### Afbeeldingen, geluid en video
 
-## Animaties (manim)
+Bestanden staan naast het deck, in een map `images/`, `img/`, `media/`,
+`audio/`, `video/`, `downloads/` of `files/`. Hetzelfde pad werkt in Markdown
+(`![Router](images/router.jpg)`) en in een component
+(`<ApImage src="images/router.jpg" zoom />`), lokaal en online. Bestanden voor
+alle decks: `public/` van de vakrepo.
 
-Animaties met [manim](https://www.manim.community/), in de kleuren en letters
-van de slides. In de presentatie speelt elke klik één stap; in de PDF en het
-overzicht staat het laatste beeld. Voorbeeld: de slide *Animatie: manim* in
-`examples/course-repo/slides/componenten`.
+### Notities
 
-Eén keer, in de engine (Python 3.12, LaTeX en ffmpeg moeten er zijn):
+```md
+# Slide
 
-```bash
-cd manim && uv venv -p 3.12 .venv && uv pip install -p .venv -r requirements.txt
+:::notes
+- uitleg die niet op de slide hoort
+:::
 ```
 
-Een scène staat in de vakrepo, in `manim/<deck>/<naam>.py`, één scène per
-bestand. `<deck>` is de naam van de deckmap (`slides/<deck>/index.md`):
+Wat ermee gebeurt, kies je met `notesMode` (per deck of in `course.yml`):
+
+- `external` (standaard): een aparte pagina `notes.html` per deck, gelinkt
+  vanop het titelblad en de vakpagina. Voor notities die cursustekst zijn.
+- `presenter`: enkel in de sprekersweergave (toets **S**), zoals speaker notes.
+- `inline`: als kader op de slide én in `notes.html`.
+
+Let op: de notities staan in de repo en in de gebouwde site, ook in
+`presenter`-modus. Geen wachtwoorden of oplossingen die studenten niet mogen
+zien.
+
+## Bekijken en bouwen
+
+Vanuit de vakrepo (met het `package.json` uit het voorbeeld):
+
+```bash
+npm run dev -- les02-mqtt     # live preview op http://localhost:3030
+npm run build:fast            # het hele vak, zonder PDF's, in dist/
+npm run build                 # met PDF's
+npm run serve                 # dist/ bekijken: http://localhost:4173/mijn-vak/
+```
+
+Of vanuit de engine, met alle opties (`--help` toont ze):
+
+```bash
+npm run preview:course -- --course ../mijn-vak les02-mqtt [--port 3031] [--notes-mode inline]
+npm run build:course -- --course ../mijn-vak [--out map] [--base /mijn-vak/] [--decks les01,les02] [--skip-export] [--notes-mode presenter]
+```
+
+- `--out`: standaard `dist/` in de vakrepo. De map wordt eerst leeggemaakt; de
+  engine weigert een map die geen eerdere build is.
+- `--base`: het pad van de site, voor GitHub Pages `/<repo>/`. Lokaal bekijken
+  werkt enkel op dat pad (`npm run serve`, niet `python3 -m http.server`: die
+  kan in een animatie niet naar een stap springen).
+
+Het resultaat:
+
+```text
+dist/mijn-vak/
+  index.html             # vakpagina: alle decks, met knoppen Slides, PDF, Notities
+  les02-mqtt/
+    index.html           # de presentatie
+    1/ 2/ 3/ …           # rechtstreekse links naar een slide (…/les02-mqtt/5/)
+    presenter/1/ …       # sprekersweergave
+    slides.pdf
+    notes.html           # bij notesMode external of inline
+  ap-theme/  .nojekyll
+```
+
+## Publiceren op GitHub Pages
+
+`.github/workflows/deploy.yml` in de vakrepo (staat al in het voorbeeld):
+
+```yaml
+name: Publish slides
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+jobs:
+  publish:
+    uses: warddr/slidev-ap-engine/.github/workflows/build-slidev-course.yml@main
+```
+
+Eén keer in de vakrepo op GitHub: **Settings → Pages → Build and deployment →
+Source: GitHub Actions**. Na elke push naar `main` bouwt GitHub alle decks en
+PDF's (een paar minuten) en staat het vak op `https://<gebruiker>.github.io/<repo>/`.
+
+- Opties onder `with:`: `skip-export: true` (geen PDF's), `base-path`
+  (standaard het pad dat GitHub Pages geeft, ook voor een eigen domein).
+- **Privérepo**: GitHub Pages vraagt dan een betaald plan, en ook dan is de
+  site zelf publiek (behalve met GitHub Enterprise). De Markdown blijft
+  privé, de slides en notities niet.
+- **Repo in een organisatie**: als die enkel eigen workflows toelaat, moet een
+  beheerder `warddr/slidev-ap-engine` toelaten (Settings → Actions → General),
+  of zet een kopie van de engine in de organisatie en pas `uses:` aan.
+
+## Presenteren
+
+| Toets | |
+|---|---|
+| → / spatie, ← | volgende / vorige klik |
+| **S** | sprekersweergave in een nieuw venster: notities, volgende slide, timer |
+| **B** | scherm op zwart (nog eens B of Esc om terug te keren); ook vanuit de sprekersweergave |
+| **F** | volledig scherm |
+| **O** · **G** | overzicht van alle slides · ga naar slide |
+
+In de PDF staat alles meteen zichtbaar (alle klikken), met het laatste beeld
+van elke animatie. Een slide is rechtstreeks te openen als `<deck>/5/`, handig
+voor links in Digitap.
+
+## Animaties met manim
+
+Animaties met [manim](https://www.manim.community/), in de kleuren en letters
+van de slides. In de presentatie speelt elke klik één stap; in de PDF staat
+het laatste beeld. Voorbeeld: de slide *Animatie: manim* in het
+componenten-deck.
+
+Eén keer: [uv](https://docs.astral.sh/uv/) (installeert zelf Python), LaTeX
+en ffmpeg, en dan in de engine:
+
+```bash
+cd manim
+uv venv -p 3.12 .venv
+uv pip install -p .venv -r requirements.txt
+```
+
+| | LaTeX | ffmpeg |
+|---|---|---|
+| Windows | [MiKTeX](https://miktex.org) | `winget install Gyan.FFmpeg` |
+| macOS | `brew install --cask basictex` | `brew install ffmpeg` |
+| Linux | `texlive-latex-extra` (Debian/Ubuntu) | `ffmpeg` |
+
+Een scène staat in de vakrepo, in `manim/<deck>/<naam>.py`, één per bestand:
 
 ```python
 from manim import Create, Write
-from ap_manim import RED, ApScene, formula, text, wave
+from ap_manim import RED, ApScene, formula, wave
 
 class Golflengte(ApScene):
     def construct(self):
@@ -217,181 +380,74 @@ class Golflengte(ApScene):
         self.step()
 ```
 
-Renderen, vanuit de engine:
+Renderen (vanuit de vakrepo, of met `npm run manim --` in de engine):
 
 ```bash
-npm run manim -- ../iot-datalab/manim/les02-mqtt/golflengte.py                  # 1080p30
-npm run manim -- ../iot-datalab/manim/les02-mqtt/golflengte.py --quality draft  # snel nakijken (480p15)
-npm run manim -- ../iot-datalab/manim/les02-mqtt/golflengte.py --quality high   # 1440p60
-npm run manim -- ../iot-datalab/manim/les02-mqtt/golflengte.py --deck les03-…   # ook naar een ander deck
+npm run manim -- manim/les02-mqtt/golflengte.py                    # 1080p30
+npm run manim -- manim/les02-mqtt/golflengte.py --quality draft    # snel nakijken
+npm run manim -- manim/les02-mqtt/golflengte.py --deck les03-…     # voor een ander deck
 ```
 
-Het script zet `golflengte.mp4`, `.json` (waar elke stap eindigt) en `.png`
-(het laatste beeld) in `slides/les02-mqtt/media/` en toont de regel voor de
-slide:
+Dat zet `golflengte.mp4`, `.json` (waar elke stap eindigt) en `.png` in
+`slides/les02-mqtt/media/` en toont de regel voor de slide:
 
 ```md
 <Manim name="golflengte" :steps="2" />
 ```
 
-- **Commit die drie bestanden.** De build (ook op GitHub) rendert niets: geen
-  LaTeX of manim op de runner. Een video is meestal 0,1–2 MB; elke nieuwe
-  render komt er in de git-geschiedenis bij.
-- Komt de slide in beeld, dan speelt stap 1 (`:auto="false"`: wachten op een
-  klik). Terugklikken toont het eindbeeld van de vorige stap, klikken op de
-  video herhaalt de stap. Opties: `height="480px"` (standaard 560px),
-  `:frame="false"` (geen rand), `loop` (één stap zonder einde), `at` (zoals bij
-  `v-click`).
-- `manim/ap_manim.py` leest de kleuren uit `theme/styles/index.css` (`RED`,
-  `TEAL`, …, `TEXT_COLOR`) en de letters uit `theme/fonts/`. Hulpjes: `text()`,
-  `title()`, `formula()`, `card()` (zoals `<Card>`), `wave()`. Voor 3D:
-  `ApThreeDScene`.
-- Hulpmodules van een vak mogen in `manim/` van de vakrepo (voor alle decks)
-  of in `manim/<deck>/`: die staan op het importpad.
-- Lokaal bekijken met `npm run serve` (zie *Een vak bouwen*), niet met
-  `python3 -m http.server`.
+- **Commit die drie bestanden**: de build (ook op GitHub) rendert niets.
+- Komt de slide in beeld, dan speelt stap 1; met `:auto="false"` wacht ook
+  die op een klik. Terugklikken toont het eindbeeld van de vorige stap,
+  klikken op de video herhaalt de stap. Verder: `height="480px"`,
+  `:frame="false"`, `loop`, `at` (zoals bij `v-click`), `alt`.
+- `ap_manim` heeft de kleuren (`RED`, `TEAL`, …) en hulpjes: `text()`,
+  `title()`, `formula()`, `card()`, `wave()`; voor 3D `ApThreeDScene`.
+  Eigen hulpmodules mogen in `manim/` of `manim/<deck>/` van de vakrepo.
 
-## Notes
-
-```md
-:::notes
-- kort geheugensteuntje voor de lector
-:::
-```
-
-(`{{% note %}}` uit de Hugo-decks werkt ook.) Notes vóór de eerste slide horen
-bij het automatische titelblad. Wat ermee gebeurt, kies je met `notesMode`:
-
-- `presenter`: enkel in de sprekersweergave (toets **S**), zoals de speaker
-  notes in reveal.js. Niet op de slide, niet in de PDF.
-- `external` (standaard): een aparte pagina `notes.html` per deck, gelinkt
-  vanop het titelblad en de vakpagina — voor notes die cursustekst zijn.
-- `inline`: als kader op de slide én in `notes.html`.
-
-Let op: wat in de notes staat, staat in een publieke repo en in de gebouwde
-site (ook in `presenter`-modus). Geen wachtwoorden of oplossingen die
-studenten niet mogen zien.
-
-## Presenteren
-
-| Toets | |
-|---|---|
-| → / spatie, ← | volgende / vorige klik |
-| **S** | sprekersweergave in een nieuw venster (notes, volgende slide, timer) |
-| **B** | scherm op zwart (Esc of B om terug te keren) |
-| **F** | volledig scherm |
-| **O** · **G** | overzicht van alle slides · ga naar slide |
-
-De PDF staat op `<deck>/slides.pdf`, gelinkt vanop het titelblad; daarin
-staan alle klikken meteen zichtbaar. Een slide is ook rechtstreeks te
-openen als `<deck>/5/` (handig voor links in Digitap).
-
-## Migratie vanaf de Hugo-site (reveal-hugo)
+## De engine bijwerken
 
 ```bash
-# één deck
-npm run migrate:hugo -- --input ../cursus/site/content/wirelesstech/propagatie/_index.md \
-  --output ../cursus-wireless/slides/propagatie/index.md
-# een heel vak: elke submap met een reveal-deck wordt slides/<submap>/index.md
-npm run migrate:hugo -- --input ../cursus/site/content/iot-datalab-new --output ../iot-datalab/slides
+cd slidev-ap-engine
+git pull
+npm ci
 ```
 
-Het script zet de TOML-front matter om (`title`, `weight` → `order`,
-`ai_label` → `aiLabel`), maakt van de eerste titelslide het automatische
-titelblad (`# Vak` / `## Les`), van `{{< slide class="title" >}}` een
-`layout: section` (met dezelfde koppen), verhoogt op gewone slides de koppen
-(`##` → `#`) en zet elke shortcode om
-naar de component hierboven, ook in codevoorbeelden. Afbeeldingen, audio, …
-naast het deck gaan mee. Wat niet automatisch kan (`{{< section >}}`,
-onbekende shortcodes, extra slide-attributen) verschijnt als waarschuwing met
-het slidenummer.
+Op GitHub gebruikt elke build automatisch de laatste versie van de engine
+(`@main`). Wat er veranderde, staat in de
+[commits](https://github.com/warddr/slidev-ap-engine/commits/main).
 
-Nakijken na een migratie: bouwen, en de slides overlopen die de build als te
-vol meldt.
+## Problemen en hulp
 
-## GitHub Pages per vak
+- **Een slide is te vol**: het thema verkleint ze tot ze past. De build met
+  PDF's meldt welke (`[ap-theme] slide 24 is te vol: verkleind tot 91 %`); in
+  de preview staat het in de console van de browser (F12). Splits de slide, of
+  gebruik `class: text-sm`.
+- **`Ongeldige YAML`**: meestal een `:` in een titel. Zet de waarde tussen
+  aanhalingstekens: `title: "Les 2: MQTT"`.
+- **`Chromium voor de PDF-export ontbreekt`**: `npx playwright install chromium`
+  in de engine, of bouw met `--skip-export`.
+- **Poort 3030 bezet** (een andere preview loopt nog): `--port 3031`.
+- **Git Bash op Windows maakt van `--base /vak/` een pad als
+  `C:/Program Files/Git/vak/`**: schrijf `--base vak`.
+- **Een animatie toont "nog niet gerenderd"**: de `.mp4`, `.json` en `.png`
+  staan niet in `slides/<deck>/media/` (of zijn niet gecommit).
 
-`.github/workflows/deploy.yml` in de vakrepo:
+Iets anders, of een wens: [maak een issue](https://github.com/warddr/slidev-ap-engine/issues)
+met wat je deed, wat je zag (de foutmelding) en liefst het stuk Markdown.
 
-```yaml
-name: Publish slides
+## Licenties en bronnen
 
-on:
-  push:
-    branches: [main]
-  workflow_dispatch:
+De engine heeft (nog) geen open-sourcelicentie: ze is bedoeld voor collega's
+van AP Hogeschool. Wat erin zit van anderen:
 
-permissions:
-  contents: read
-  pages: write
-  id-token: write
+- [Slidev](https://sli.dev) en [manim](https://www.manim.community/): MIT.
+- Lettertypes in `theme/fonts/`: TeX Gyre Adventor (GUST Font License) en
+  Source Sans Pro (SIL Open Font License), licenties naast de bestanden.
+- Logo, achtergrond en kleuren: huisstijl van AP Hogeschool.
+- EU-iconen voor AI-inhoud: Europese Commissie.
 
-jobs:
-  publish:
-    uses: warddr/slidev-ap-engine/.github/workflows/build-slidev-course.yml@main
-```
+## Meer
 
-Daarna in de vakrepo: **Settings → Pages → Build and deployment → Source:
-GitHub Actions**. De site komt op `https://<gebruiker>.github.io/<repo>/`.
-GitHub Pages is gratis voor publieke repo's; voor een privérepo is een betaald
-plan nodig.
-
-De engine-repo moet daarvoor publiek zijn (of de vakrepo moet toegang hebben
-tot een privé-workflow).
-
-## Output
-
-```text
-dist/
-  index.html            # vakpagina
-  les02-mqtt/
-    index.html          # de presentatie
-    1/ 2/ 3/ …          # rechtstreekse links naar een slide
-    slides.pdf
-    notes.html          # enkel bij notesMode external/inline
-```
-
-## Afhankelijkheden bijwerken
-
-Slidev en zijn tientallen afhankelijkheden liggen vast in `package-lock.json`;
-CI gebruikt `npm ci`, dus een build van vandaag geeft volgend jaar hetzelfde
-resultaat. Bijwerken gebeurt bewust:
-
-```bash
-npm install @slidev/cli@latest @slidev/parser@latest @slidev/types@latest
-npm run build:course -- --course examples/course-repo --out dist/test --base /
-```
-
-…en de PDF's en een paar decks nakijken vóór je commit.
-
-`package.json` pint `magic-string` op 1.4.2 (`overrides`): versie 1.4.3 (5
-oktober 2026) laat via UnoCSS elke Slidev-build falen met `[lightningcss
-minify] Invalid token in pseudo element` (slidevjs/slidev#2768,
-unocss/unocss#5373). Die regel mag weg zodra dat opgelost is.
-
-## Thema-instellingen
-
-Het thema ziet eruit zoals de reveal.js-decks van de Hugo-site
-(`site/assets/ap-theme.scss`): rode titel- en tussentitelslides, titels in
-hoofdletters en AP-rood, inhoud verticaal gecentreerd, de rode AP-driehoek
-linksonder (`ap-red-below-right.png`), Monokai voor code.
-
-- Canvas 16:9, 1556×875: achtergrond en driehoek vullen het brede scherm, de
-  inhoud staat in een kolom van 1200 px in het midden, zoals reveal.js een
-  deck van 1200×875 op een 16:9-scherm toont. PDF's zijn ook 16:9.
-- Basistekst 38 px (`--ap-font-size`), koppen in de grootte van toen: op een
-  gewone slide is `#` 1,6 em (de `##` van de Hugo-decks), op een titel- of
-  tussentitelslide is `#` 2,5 em en `##` 1,6 em.
-- Lettertypes zoals in Hugo, maar meegeleverd in `theme/fonts/`: TeX Gyre
-  Adventor (tekst, een vrije Century Gothic, GUST Font License) en Source Sans
-  Pro Semibold (koppen, SIL OFL). Zo ziet een deck er overal hetzelfde uit, ook
-  de PDF van GitHub Actions (`ubuntu-latest` heeft geen Century Gothic), en
-  gebruiken de animaties dezelfde letters. Geen webfonts: de decks laden niets
-  van Google of een andere externe server.
-- Afbeeldingen van het thema staan in `theme/assets/` en worden mee gebundeld;
-  `ap-theme/` in de root van de site (favicon, achtergrond van de vakpagina en
-  `notes.html`) staat er één keer per vak.
-- Mermaid in AP-kleuren (`theme/setup/mermaid.ts`), klassieke look.
-- Een codeblok in een taal die Shiki niet kent (` ```flux `, ` ```math `) wordt
-  gewone tekst, zoals in Hugo; de build meldt welke. Zonder dat faalde de hele build.
-- Compacter voor één slide: `class: text-sm` of `class: compact-table`.
+- [docs/HUISSTIJL.md](docs/HUISSTIJL.md): kleuren, letters en maten van het thema.
+- [docs/MIGRATIE-HUGO.md](docs/MIGRATIE-HUGO.md): decks van de Hugo-site (reveal-hugo) omzetten.
+- [docs/ONDERHOUD.md](docs/ONDERHOUD.md): voor wie aan de engine zelf werkt.
