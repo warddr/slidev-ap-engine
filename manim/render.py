@@ -10,7 +10,7 @@ of …(ApThreeDScene). <deck> is de naam van de deckmap (slides/<deck>/index.md)
 van het deckbestand (slides/<deck>.md). Naast het deck komen in media/:
 <naam>.mp4 (de video), <naam>.json (waar elke stap eindigt) en <naam>.png (het
 laatste beeld, voor de PDF). Commit die drie: de build van het vak rendert niets.
-Op het einde toont het script de regel voor de slide: <Manim name="…" :steps="…" />.
+Op het einde toont het script de regel voor de slide: <Manim name="…" />.
 Eén render tegelijk (slot op manim/.media/render.lock; niet op Windows).
 """
 from __future__ import annotations
@@ -141,7 +141,7 @@ def main():
         print(f"✓ {mp4.relative_to(course.parent)}  ({info['steps']} stappen, {info.get('duration', 0):.1f} s, "
               f"{mp4.stat().st_size / 1e6:.1f} MB)")
 
-    print(f'\nIn de slide:\n\n<Manim name="{name}" :steps="{info["steps"]}" />\n')
+    print(f'\nIn de slide ({info["steps"]} stappen):\n\n<Manim name="{name}" />\n')
     if a.open:
         if sys.platform == "win32":
             os.startfile(video)

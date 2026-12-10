@@ -1,6 +1,6 @@
 // Shared by build-course.mjs and preview-course.mjs: finding the decks of a
 // course repo and turning one deck into the Markdown file Slidev builds.
-import { existsSync, statSync } from 'node:fs'
+import { existsSync, readFileSync, statSync } from 'node:fs'
 import fs from 'node:fs/promises'
 import path from 'node:path'
 import YAML from 'yaml'
@@ -18,6 +18,9 @@ import {
   normalizeCodeLanguages,
   normalizeRevealClasses,
   blankLinesInComponents,
+  markdownImages,
+  keyboardKeys,
+  fillManimSteps,
   injectFrontmatter,
   nextFence,
   outsideCode,
@@ -234,7 +237,8 @@ function isDeckFolder(dir) {
 // base = URL of the deck, siteBase = URL of the course pages (ap-theme/).
 export async function renderDeck({ config, deck, base, siteBase = base, notesMode: notesModeOverride, pdf = true }) {
   const notesMode = normalizeNotesMode(notesModeOverride || deck.notesMode || config.notesMode)
-  const { body } = splitFrontmatter(await fs.readFile(deck.absolute, 'utf8'))
+  const { body: source } = splitFrontmatter(await fs.readFile(deck.absolute, 'utf8'))
+  const body = await inlineImports(source, deck.absolute)
   const extracted = extractNotes(body)
   let content = extracted.text
 
@@ -273,20 +277,75 @@ export async function renderDeck({ config, deck, base, siteBase = base, notesMod
 
   const unknownLanguages = new Set()
   const revealClasses = new Set()
-  const markdown = injectFrontmatter(normalizeCodeLanguages(normalizeRelativeAssetPaths(blankLinesInComponents(normalizeRevealClasses(content, revealClasses))), unknownLanguages), headmatter)
+  const deckDir = path.dirname(deck.absolute)
+  let markdown = normalizeRevealClasses(content, revealClasses)
+  markdown = markdownImages(markdown)
+  markdown = blankLinesInComponents(markdown)
+  markdown = keyboardKeys(markdown)
+  markdown = fillManimSteps(markdown, name => manimSteps(deckDir, name))
+  markdown = normalizeRelativeAssetPaths(markdown)
+  markdown = normalizeCodeLanguages(markdown, unknownLanguages)
+  markdown = injectFrontmatter(markdown, headmatter)
   if (revealClasses.size)
     console.warn(`[engine] ${deck.slug}: reveal.js-klassen ${[...revealClasses].join(' ')} omgezet (titel past vanzelf, afbeelding wordt <ApImage>); mogen weg uit de Markdown`)
   if (unknownLanguages.size)
     console.warn(`[engine] ${deck.slug}: codeblok in een taal die Shiki niet kent (${[...unknownLanguages].join(', ')}), getoond als gewone tekst`)
-  const placed = placeNotes(markdown, extracted.notes, notesMode)
+  const placed = placeNotes(markdown, extracted.notes.map(keyboardKeys), notesMode)
   const outline = outlineOf(placed.markdown, [deck.course, deck.title])
   return { ...placed, outline, notesMode, hasNotesPage }
+}
+
+// Het aantal stappen van een gerenderde manim-animatie (media/<name>.json),
+// of undefined als ze er (nog) niet is.
+function manimSteps(deckDir, name) {
+  try {
+    return JSON.parse(readFileSync(path.join(deckDir, 'media', `${name}.json`), 'utf8')).steps
+  }
+  catch {
+    return undefined
+  }
+}
+
+// Een slide met enkel `src: talstelsels.md` in zijn front matter haalt de
+// slides van dat bestand binnen, zoals in Slidev: zo bestaat een les uit één
+// bestand per onderwerp. Hier, vóór alles, zodat notes, tussentitels en
+// componenten ook in die bestanden werken. De andere velden van de slide
+// (layout: …) gaan naar de eerste binnengehaalde slide; wat er onder de front
+// matter staat, telt niet (ook zo in Slidev). Paden vanuit het bestand zelf.
+export async function inlineImports(markdown, file, chain = [file]) {
+  if (!/^src\s*:/m.test(markdown)) return markdown
+  const text = markdown.replace(/^\s*\n/, '')
+  const lines = text.split('\n')
+  const imports = parseSync(text, file).slides.filter(slide => slide.frontmatter?.src)
+  for (const slide of imports.reverse()) {
+    const { src, ...rest } = slide.frontmatter
+    const name = String(src)
+    const where = `${path.basename(file)}, src: ${name}`
+    if (name.includes('#'))
+      throw new UserError(`${where}: een deel van een bestand (#…) kan niet; zet die slides in een eigen bestand.`)
+    const absolute = path.resolve(path.dirname(file), name.replace(/^\//, ''))
+    if (!existsSync(absolute))
+      throw new UserError(`${where}: ${path.relative(path.dirname(file), absolute)} bestaat niet (het pad is vanuit ${path.basename(file)}).`)
+    if (chain.includes(absolute))
+      throw new UserError(`${where}: haalt zichzelf binnen (${[...chain, absolute].map(f => path.basename(f)).join(' → ')}).`)
+
+    const imported = (await fs.readFile(absolute, 'utf8')).replace(/^﻿/, '').replace(/\r\n?/g, '\n')
+    const { frontmatter, body } = splitFrontmatter(await inlineImports(imported, absolute, [...chain, absolute]))
+    const own = frontmatter ? yamlObject(frontmatter, path.relative(path.dirname(file), absolute)) : {}
+    const merged = { ...own, ...rest }
+    // Een gewone slide begint met --- en een lege regel; de eerste slide van
+    // het deck zonder front matter met niets (anders lijkt de rest front matter).
+    const head = Object.keys(merged).length ? `---\n${YAML.stringify(merged).trim()}\n---\n\n` : slide.start ? '---\n\n' : ''
+    lines.splice(slide.start, slide.end - slide.start, ...`${head}${body.trim()}\n`.split('\n'))
+  }
+  return lines.join('\n')
 }
 
 // De onderdelen van een deck voor de vakpagina: de tussentitels (layout:
 // section), met het nummer van hun slide. De # van een tussentitel, of de ##
 // als er geen # is of als die enkel de naam van het vak of deck herhaalt
-// ("# Netwerken IoT / ## ARP"). Pauzes en "Vragen?" tellen niet mee.
+// ("# Netwerken IoT / ## ARP"). Pauzes, "Vragen?", een deeltitel binnen een
+// onderwerp (layout: subsection) en `outline: false` tellen niet mee.
 const NOT_IN_OUTLINE = /^(?:\p{Extended_Pictographic}\s*)*(?:(?:koffie)?pauze|break|vragen\s*\??|einde|bedankt)\s*[!.?]*$/iu
 export function outlineOf(markdown, skip = []) {
   const same = new Set(skip.filter(Boolean).map(t => plainText(t).toLowerCase()))
@@ -295,7 +354,7 @@ export function outlineOf(markdown, skip = []) {
   for (const slide of parseSync(markdown, 'deck.md').slides) {
     if (isHidden(slide)) continue
     visible++
-    if (slide.frontmatter?.layout !== 'section') continue
+    if (slide.frontmatter?.layout !== 'section' || slide.frontmatter.outline === false) continue
     const heading = level => plainText(slide.content.match(new RegExp(`^${level}[ \\t]+(.+)$`, 'm'))?.[1] || '')
     let title = heading('#')
     if (!title || same.has(title.toLowerCase())) title = heading('##') || title

@@ -104,7 +104,8 @@ layout: section
 ## Nieuw hoofdstuk
 ```
 
-- `layout: section` = rode achtergrond, zoals de tussentitels van dit deck
+- `layout: section` = rode achtergrond, zoals de tussentitels van dit deck; ze staan als onderdelen op de vakpagina
+- `layout: subsection` = een deeltitel binnen een onderdeel: ziet er hetzelfde uit, maar staat niet op de vakpagina
 - Die front matter staat **meteen** na de `---`; een gewone slide begint met een **lege regel**
 
 ---
@@ -175,6 +176,26 @@ def golflengte(f_mhz):
 </Columns>
 
 - Grote tabel? `class: compact-table` in de front matter van de slide maakt hem compacter
+
+---
+
+# Terminal: ` ```console `
+
+```console
+student@iot-gateway:~$ mosquitto_sub -t 'sensoren/#' -v
+sensoren/temperatuur 21.4
+sensoren/vochtigheid 48
+```
+
+- Een regel met een prompt (`user@host:pad$`, `$`, `#` of `C:\…>`) is wat je typt; de rest is output
+- Zo schrijf je dat: een gewoon codeblok met de taal `console`
+
+````md
+```console
+student@iot-gateway:~$ mosquitto_sub -t 'sensoren/#' -v
+sensoren/temperatuur 21.4
+```
+````
 
 ---
 
@@ -431,29 +452,24 @@ layout: section
 
 ---
 
-# Image: afbeeldingen zonder losse HTML
+# Afbeelding: gewone Markdown
 
-Kale markdown-afbeeldingen (`![]()`) kunnen geen `class`/`style` meekrijgen — vandaar deze component:
+Een afbeelding alleen op een regel vult de rest van de slide:
 
-<ApImage src="images/placeholder.svg" alt="Voorbeeldfoto" zoom />
-<Caption>
-
-Bron: eigen foto — of: auteur, [website](https://commons.wikimedia.org), licentie
-
-</Caption>
+![Voorbeeldfoto](images/placeholder.svg "Het onderschrift: de tekst tussen aanhalingstekens")
 
 ---
 
 # Zo schrijf je dat
 
-```
-<ApImage src="images/foto.jpg" alt="Wat er op de foto staat" />
-<Caption>Bron: eigen foto</Caption>
+```md
+![Wat er op de foto staat](images/foto.jpg "onderschrift")
 ```
 
-- geen maat — vult de rest van de slide, breedte volgt vanzelf
-- `width="60%" maxwidth="600px"` — vaste breedte, gecentreerd
-- `zoom` — klikken toont de foto schermvullend (`zoom="images/groot/foto.jpg"`: een grotere versie)
+- Alleen op een regel, met een lege regel erboven en eronder; het onderschrift mag weg
+- Meer opties? `<ApImage src="images/foto.jpg" alt="…" />` met
+  - `zoom` — klikken toont de foto schermvullend (`zoom="images/groot/foto.jpg"`: een grotere versie)
+  - `width="60%" maxwidth="600px"` — vaste breedte, gecentreerd · `height="300px"` — hoogstens zo hoog
 - `<Caption>` = klein grijs bijschrift, voor de **bronvermelding** — ook met een link: `[naam](https://…)`
 
 ---
@@ -534,28 +550,25 @@ Elk pakket zoekt zijn eigen weg
 
 ---
 
-# Twee afbeeldingen naast elkaar
+# Images: afbeeldingen naast elkaar
 
-<Columns>
-<Column>
-<ApImage src="images/placeholder.svg" width="70%" maxwidth="300px" alt="Voorbeeldfoto links" />
-<Caption>Gestapelde dipolen</Caption>
-</Column>
-<Column>
-<ApImage src="images/placeholder.svg" width="70%" maxwidth="300px" alt="Voorbeeldfoto rechts" />
-<Caption>Collineair</Caption>
-</Column>
-</Columns>
+<Images>
 
+![Voorbeeldfoto links](images/placeholder.svg "Gestapelde dipolen")
+![Voorbeeldfoto rechts](images/placeholder.svg "Collineair")
+
+</Images>
+
+```md
+<Images>
+
+![Gestapelde dipolen](images/links.jpg "Gestapelde dipolen")
+![Een collineaire antenne](images/rechts.jpg "Collineair")
+
+</Images>
 ```
-<Columns>
-<Column>
-<ApImage src="images/links.png" width="70%" maxwidth="300px" />
-<Caption>Gestapelde dipolen</Caption>
-</Column>
-<Column>...</Column>
-</Columns>
-```
+
+- Even hoog, samen zo groot als past · `height="200px"`: hoogstens zo hoog · `zoom`: klikken vergroot
 
 ---
 layout: section
@@ -769,7 +782,7 @@ Ook in de lopende tekst: $\lambda = c / f$
 
 # Animatie: manim
 
-<Manim name="golflengte" :steps="3" />
+<Manim name="golflengte" />
 
 :::notes
 - klik: de volgende stap speelt; terugklikken toont het eindbeeld van de vorige stap; klikken op de video herhaalt de stap
@@ -804,11 +817,11 @@ npm run manim -- ../vak/manim/componenten/golflengte.py
 ```
 
 ```md
-<Manim name="golflengte" :steps="3" />
+<Manim name="golflengte" />
 ```
 
 - Naast het deck komen `media/golflengte.mp4`, `.json` en `.png`: mee committen
-- Elke klik speelt één stap, in de PDF staat het laatste beeld
+- Elke klik speelt één stap (het aantal stappen leest de engine uit de animatie), in de PDF staat het laatste beeld
 
 ---
 layout: section
@@ -941,10 +954,10 @@ aiLabel: modified
 </Card>
 <Card color="gray" icon="⌨️" title="Sneltoetsen">
 
-- **F** volledig scherm
-- **S** sprekersweergave
-- **O** overzicht · **G** ga naar slide
-- **B** scherm op zwart
+- ++F++ volledig scherm
+- ++S++ sprekersweergave
+- ++O++ overzicht · ++G++ ga naar slide
+- ++B++ scherm op zwart
 
 </Card>
 </Cards>
@@ -964,7 +977,7 @@ class: compact-table
 
 | Component | Belangrijkste attributen |
 |---|---|
-| `layout: section` · `two-cols` · `class: compact-table` · `text-sm` | front matter van een slide |
+| `layout: section` · `subsection` · `two-cols` · `class: compact-table` · `text-sm` | front matter van een slide |
 | `<Cards>` / `<Card>` | `color`, `icon`, `value`, `title`, `outline`, `bare`, `stat`, `width` (op `Card`), `stack` (op `Cards`) |
 | `<CardArrow>` | `text` (standaard `→`) |
 | `<SnakeArrow>` | `text` (standaard `↓`), `columns`, `under`, `arrows` |
@@ -980,14 +993,16 @@ class: compact-table
 
 | Component | Belangrijkste attributen |
 |---|---|
-| `<ApImage>` | `src`, `alt`, `width`+`maxwidth`, `height`, `zoom` |
+| `![alt](src "onderschrift")` · `<Images>` | vult de slide · naast elkaar: `height`, `zoom` |
+| `<ApImage>` | `src`, `alt`, `width`+`maxwidth`, `height`, `zoom`, `caption` |
 | `<Split>` | `src`, `side`, `width`, `height`, `position`, `alt` |
 | `<Columns>` / `<Column>` | `width` (op `Column`) |
 | `<Caption>` · `<Callout>` | *(geen)* · `color` (standaard oranje) |
 | `<ApAudio>` · `<ApYoutube>` | `src`, `caption` · `id` (of link), `title`, `width`, `start` |
 | formules | `$$ … $$` als blok, `$ … $` in de tekst |
-| `<Manim>` | `name`, `steps`, `height`, `auto`, `loop`, `frame`, `at`, `alt` |
+| `<Manim>` | `name`, `height`, `auto`, `loop`, `frame`, `at`, `alt` |
 | `v-click` · `:::notes` | op elke component of als `<v-click>`-blok · notes tot `:::` |
+| ` ```console ` · `++Ctrl+Z++` | een terminal · toetsen |
 
 ---
 

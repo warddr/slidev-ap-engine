@@ -110,6 +110,33 @@ Elke map in `slides/` met een `index.md` is een deck; de mapnaam is het adres
 andere losse decks. Andere `.md`-bestanden in een deckmap horen bij dat deck;
 `slides/README.md` wordt overgeslagen.
 
+### Een deck over meer bestanden
+
+Een les met meer onderwerpen kan je opsplitsen: elk onderwerp een eigen
+bestand in de deckmap, en `index.md` haalt ze op met `src:`, zoals in Slidev:
+
+```md
+---
+title: "Les 1: Talstelsels en datarepresentatie"
+order: 1
+---
+
+---
+src: talstelsels.md
+---
+
+---
+src: tekstrepresentatie.md
+---
+```
+
+De slides van `talstelsels.md` komen op die plaats in het deck, alsof ze in
+`index.md` stonden: notities, componenten en de onderdelen op de vakpagina
+werken gewoon. Het pad is vanuit `index.md`; afbeeldingen in het ingevoegde
+bestand staan in dezelfde `images/`. De front matter van de eerste slide van
+het ingevoegde bestand mag je bij `src:` aanvullen of overschrijven (bv.
+`layout: section`). Een deel van een bestand (`src: x.md#2-4`) kan niet.
+
 ### Front matter van een deck
 
 Bovenaan `index.md`:
@@ -139,7 +166,8 @@ image: images/broker.jpg
 | `titlePage` | `false` = geen automatisch titelblad |
 | `draft: true` | niet publiceren (de preview toont het wel) |
 
-Andere velden gaan naar Slidev (bv. `transition: fade`). De engine maakt zelf
+Andere velden gaan naar Slidev (bv. `transition: slide-left` in plaats van
+de standaard `ap-fade`, die de nieuwe slide laat invloeien). De engine maakt zelf
 het titelblad (rood, met vak, les en auteur), met knoppen naar de PDF en de
 notities.
 
@@ -191,15 +219,30 @@ rechts
 - `#` is de titel van de slide (hoofdletters, AP-rood, gecentreerd).
 - De front matter van een slide staat **meteen** na de `---`; een gewone slide
   begint met een lege regel.
-- Lay-outs in AP-stijl: `default`, `section` (rode tussentitel), `two-cols`
+- Lay-outs in AP-stijl: `default`, `section` (rode tussentitel),
+  `subsection` (een deeltitel: ziet eruit als `section`, maar staat niet op
+  de vakpagina), `two-cols`
   (met `::right::`; zonder loopt de tekst over twee kolommen),
   `two-cols-header`, `center`, `end`, `blank`. Andere lay-outs van Slidev
   werken, maar zonder AP-opmaak.
+- Een gewone slide begint bovenaan, zodat de titel altijd op dezelfde hoogte
+  staat; `layout: center` centreert de inhoud verticaal.
 - Een volle slide: `class: text-sm` (alles iets kleiner) of
   `class: compact-table` (grote tabel). Loopt een slide toch over, dan
   verkleint het thema ze tot ze past (zie *Problemen*).
 - Codeblokken krijgen kleuren; een taal die Slidev niet kent (` ```flux `)
   wordt gewone tekst, de build meldt welke.
+- Een terminal: een codeblok ` ```console `. Het wordt een zwart venster,
+  groter dan gewone code, met de prompt in kleur (`user@host` groen, het pad
+  blauw). Een regel die begint met een prompt (`jan@server:~$ `, `$ `, `# `,
+  `C:\Users\jan> `) is wat je typt, de andere regels zijn output.
+
+  ````md
+  ```console
+  s123456@tuxhub:~$ cat /proc/1/cmdline
+  /sbin/init
+  ```
+  ````
 
 ### Componenten
 
@@ -211,12 +254,16 @@ rechts
 | `<HTimeline>` / `<Point>` | / `year`, `color` |
 | `<Bar>` / `<Segment>` | `width` (standaard 85 %, of `auto`), `label`, `sublabel` / `color`, `width`, `title` |
 | `<Columns>` / `<Column>` | / `width` |
-| `<ApImage />` | `src`, `alt`, `width` + `maxwidth`, `height`, `zoom` |
+| `<Images>` | `height`, `zoom`: zie [Afbeeldingen](#afbeeldingen-geluid-en-video) |
+| `<ApImage />` | `src`, `alt`, `width` + `maxwidth`, `height`, `zoom`, `caption` |
 | `<Split>` | `src`, `alt`, `side`, `width`, `height`, `position` |
 | `<Callout>` · `<Caption>` | `color` (standaard oranje) · |
 | `<ApAudio />` · `<ApYoutube />` | `src`, `caption` · `id` (of de hele link), `title`, `width`, `start` |
-| `<Manim />` | `name`, `steps`, `auto`, `height`, `loop`, `frame`, `at`, `alt`: zie [Animaties](#animaties-met-manim) |
+| `<Manim />` | `name`, `auto`, `height`, `loop`, `frame`, `at`, `alt`: zie [Animaties](#animaties-met-manim) |
 | `<ApSwatches />` | de zes themakleuren |
+
+Sneltoetsen: `++Ctrl+Z++` wordt <kbd>Ctrl</kbd>+<kbd>Z</kbd>, `++Esc++` wordt
+<kbd>Esc</kbd>.
 
 Kleuren: `red`, `gray`, `orange`, `magenta`, `teal`, `green`. Klikken:
 `v-click` op elke component, of een `<v-click>`-blok. Formules: `$$ … $$` en
@@ -244,6 +291,30 @@ Bestanden staan naast het deck, in een map `images/`, `img/`, `media/`,
 (`![Router](images/router.jpg)`) en in een component
 (`<ApImage src="images/router.jpg" zoom />`), lokaal en online. Bestanden voor
 alle decks: `public/` van de vakrepo.
+
+Een afbeelding alleen op een regel, met een lege regel erboven en eronder,
+vult de rest van de slide. De tekst tussen aanhalingstekens is het
+onderschrift (mag weg). Afbeeldingen naast elkaar, even hoog en samen zo groot
+als past: zet ze in `<Images>`.
+
+```md
+![Een VT100-terminal](images/vt100.jpg "een terminal vroeger: de VT100")
+
+<Images>
+
+![Een towerbehuizing](images/tower.jpg "tower")
+![Een laptop](images/laptop.jpg "portable")
+
+</Images>
+```
+
+- `<Images height="200px">`: hoogstens zo hoog; `<Images zoom>`: klikken
+  vergroot een afbeelding.
+- Op een `two-cols`-slide of in een component blijft een afbeelding zo groot
+  als ze is (hoogstens de breedte van de kolom). `<Images>` in een kolom: de
+  afbeeldingen zijn even breed en vullen samen de kolom.
+- Meer opties voor één afbeelding (`zoom`, een vaste breedte): `<ApImage>`.
+  Een bronvermelding met een link: `<Caption>` eronder.
 
 ### Notities
 
@@ -314,7 +385,8 @@ dist/mijn-vak/
 - de datum (`date:` van het deck, niet die van het vak);
 - de onderdelen: de tussentitels (`layout: section`), elk een link naar zijn
   slide. Herhaalt de `#` van een tussentitel de naam van het vak, dan telt de
-  `##`; pauzes en "Vragen?" staan er niet bij;
+  `##`; pauzes en "Vragen?" staan er niet bij, en ook geen deeltitel
+  (`layout: subsection`);
 - het aantal slides en knoppen naar de slides, de PDF en het cursusmateriaal.
 
 ## Publiceren op GitHub Pages
@@ -411,8 +483,10 @@ Dat zet `golflengte.mp4`, `.json` (waar elke stap eindigt) en `.png` in
 `slides/les02-mqtt/media/` en toont de regel voor de slide:
 
 ```md
-<Manim name="golflengte" :steps="2" />
+<Manim name="golflengte" />
 ```
+
+Het aantal klikken (een per `self.step()`) leest de engine uit de `.json`.
 
 - **Commit die drie bestanden**: de build (ook op GitHub) rendert niets.
 - Komt de slide in beeld, dan speelt stap 1; met `:auto="false"` wacht ook

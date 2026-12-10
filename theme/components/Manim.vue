@@ -1,10 +1,11 @@
 <!-- Een manim-animatie die per klik één stap verder speelt.
 
-     <Manim name="golflengte" :steps="3" />
+     <Manim name="golflengte" />
 
      manim/render.py zet naast het deck media/<name>.mp4, media/<name>.json
      (waar elke stap eindigt) en media/<name>.png (het laatste beeld). Een stap
-     is een `self.step()` in de scène (zie manim/ap_manim.py).
+     is een `self.step()` in de scène (zie manim/ap_manim.py). Het aantal
+     stappen (`steps`) vult de engine zelf in uit media/<name>.json.
      - Komt de slide in beeld, dan speelt stap 1. Met `:auto="false"` wacht
        stap 1 op een klik (de animatie telt dan `steps` kliks, anders één minder).
      - Elke klik speelt de volgende stap en stopt aan het einde ervan. Terugklikken

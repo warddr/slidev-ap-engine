@@ -77,19 +77,23 @@
   position: absolute;
   inset: 18px max(24px, calc((100% - var(--ap-content-width)) / 2));
   z-index: 2;
-  /* verticaal gecentreerd, zoals reveal.js met center: true */
   display: flex;
   flex-direction: column;
   justify-content: center;
 }
+/* Een gewone slide begint bovenaan: zo staat de titel op elke slide op
+   dezelfde hoogte, zoals in PowerPoint. Een titelblad en een tussentitel
+   blijven gecentreerd, en layout: center centreert ook een gewone slide. */
+.ap-content { justify-content: flex-start; padding-top: 32px; }
+.ap-slide-center > .ap-content { justify-content: center; padding-top: 0; }
 
 /* Gewone blokopmaak, zodat marges samenvallen zoals in reveal.js. Enkel met
    een afbeelding zonder vaste breedte (ApImage) wordt het een kolom waarin
    die de resterende hoogte vult, zoals .stretch in reveal.js. */
 .ap-content-inner { flex: 0 0 auto; }
-.ap-content-inner:has(> .ap-image) { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; }
-.ap-content-inner:has(> .ap-image) > * { flex-shrink: 0; }
-.ap-content-inner:has(> .ap-image) > :is(ul, ol, .callout) { align-self: center; }
+.ap-content-inner:has(> :is(.ap-image, .ap-images)) { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; }
+.ap-content-inner:has(> :is(.ap-image, .ap-images)) > * { flex-shrink: 0; }
+.ap-content-inner:has(> :is(.ap-image, .ap-images)) > :is(ul, ol, .callout) { align-self: center; }
 
 /* Koppen: in de Hugo-decks was ## de slidetitel; hier is dat #, met de
    grootte van toen. */
@@ -168,6 +172,32 @@
 }
 .ap-slide .slidev-code code { font-size: 1em; }
 
+/* Terminal: ```console. Zwart zoals een terminal, de prompt in de kleuren van
+   bash (user@host groen, pad blauw), het commando wit, de output lichtgrijs.
+   Groter dan code (0,7 em), lange regels lopen door op de volgende lijn. Zo
+   breed als de langste regel, minstens de helft van de slide. */
+.ap-slide .slidev-code-wrapper:has(> .ap-terminal) {
+  --slidev-code-margin: 0.4em auto;
+  width: fit-content;
+  min-width: 50%;
+  max-width: 90%;
+}
+.ap-slide .slidev-code.ap-terminal {
+  --slidev-code-font-size: 0.7em;
+  --slidev-code-line-height: 1.35em;
+  --slidev-code-padding: 0.45em 0.7em;
+  --slidev-code-background: #0c0c0c;
+  --slidev-code-radius: 6px;
+  color: #d3d7cf;
+}
+.ap-slide .ap-terminal code { white-space: pre-wrap; overflow-wrap: anywhere; }
+.ap-slide .ap-terminal .ap-term-user { color: #8ae234; font-weight: 700; }
+.ap-slide .ap-terminal .ap-term-sep,
+.ap-slide .ap-terminal .ap-term-sym,
+.ap-slide .ap-terminal .ap-term-cmd { color: #ffffff; }
+.ap-slide .ap-terminal .ap-term-path { color: #729fcf; font-weight: 700; }
+.ap-slide .ap-terminal .ap-term-out { color: #d3d7cf; }
+
 .ap-slide table {
   margin: auto;
   border-collapse: collapse;
@@ -194,8 +224,28 @@
 /* Een volle slide iets kleiner: `class: text-sm` in de front matter. Twee
    klassen: wint van .text-sm van UnoCSS (14 px). */
 .ap-slide.text-sm { font-size: calc(var(--ap-font-size) * 0.85); line-height: 1.3; }
+/* De titel blijft even groot, zoals op de andere slides. */
+.ap-slide.text-sm h1 { font-size: calc(var(--ap-font-size) * 1.6); }
 
 .ap-slide .katex { font-size: 1em; }
+
+/* Toetsen (<kbd>, of ++Ctrl+Z++ in de Markdown): een toets met een rand, in
+   de kleur van de tekst eromheen, zodat ze ook op een gekleurde card past. */
+.ap-slide :is(h1, h2, h3) kbd { text-transform: none; font-weight: 400; }
+.ap-slide kbd {
+  display: inline-block;
+  min-width: 1.4em;
+  padding: 0.05em 0.35em;
+  border: 0.06em solid color-mix(in srgb, currentColor 45%, transparent);
+  border-bottom-width: 0.14em;
+  border-radius: 0.25em;
+  background: color-mix(in srgb, currentColor 7%, transparent);
+  font-family: inherit;
+  font-size: 0.85em;
+  line-height: 1.2;
+  text-align: center;
+  vertical-align: 0.05em;
+}
 
 /* Mermaid: nooit hoger dan de slide; de SVG schaalt via zijn viewBox. */
 .ap-slide .mermaid { display: flex; justify-content: center; }
@@ -272,6 +322,11 @@
 /* met ::right:: : links en rechts vast */
 .ap-two-cols.ap-two-cols-split { column-count: auto; display: grid; grid-template-columns: 1fr 1fr; gap: 1.5em; align-items: start; }
 .ap-two-cols-split > .ap-col { min-width: 0; }
+/* Staan er rechts enkel afbeeldingen, dan is die kolom niet breder dan nodig
+   (hoogstens 45 %): de tekst links krijgt de rest. */
+.ap-two-cols.ap-two-cols-split:has(> .ap-col:last-child img):not(:has(> .ap-col:last-child :is(ul, ol, table, pre, blockquote, h1, h2, h3))) {
+  grid-template-columns: minmax(0, 1fr) fit-content(45%);
+}
 .ap-two-cols-split > .ap-col > :first-child { margin-top: 0; }
 .ap-two-cols h1,
 .ap-two-cols h2,
@@ -283,6 +338,15 @@
 .ap-swatches span { display: block; width: 1.3em; height: 0.82em; background: var(--swatch); }
 
 .slidev-vclick-target { transition: opacity 180ms ease, transform 180ms ease; }
+
+/* Overgang tussen slides (transition: ap-fade, de standaard): de nieuwe slide
+   vloeit in over de vorige, die blijft staan tot ze helemaal bedekt is. Twee
+   witte slides hebben dezelfde achtergrond, dus de rode driehoek met het logo
+   beweegt niet, zoals de achtergronden in reveal.js. */
+.ap-fade-enter-active { transition: opacity var(--slidev-transition-duration) ease; z-index: 1; }
+.ap-fade-leave-active { transition: opacity var(--slidev-transition-duration) step-end; }
+.ap-fade-enter-from,
+.ap-fade-leave-to { opacity: 0; }
 
 /* Scherm op zwart (sneltoets B, zie setup/shortcuts.ts). */
 html.ap-blackout::after {
@@ -411,6 +475,21 @@ html.ap-blackout-remote::after {
 .column .ap-image img,
 .split-content .ap-image img { height: auto; }
 .column .ap-image-center + .caption { text-align: center; }
+/* Met onderschrift (caption="…"): het onderschrift onder de afbeelding. Op de
+   slide zelf vult de afbeelding de rest van de hoogte en staat ze tegen het
+   onderschrift. */
+.ap-image-captioned { flex-direction: column; }
+.ap-image-captioned > .caption { text-align: center; flex: none; }
+.ap-content-inner > .ap-image-stretch.ap-image-captioned > img { flex: 1 1 0; min-height: 0; height: auto; width: 100%; object-position: center bottom; }
+
+/* Images: afbeeldingen naast elkaar. Op de slide zelf even hoog (de hoogte
+   berekent Images.vue uit de vrije ruimte); in een kolom even breed. */
+.ap-images { display: flex; justify-content: center; align-items: flex-start; gap: 1em; margin: 0.4em 0; min-width: 0; }
+.ap-images > .ap-image { flex: 1 1 0; min-width: 0; min-height: 0; justify-content: flex-start; }
+.ap-images > .ap-image > img { height: auto; width: 100%; max-height: var(--ap-images-max, none); object-fit: contain; }
+.ap-content-inner > .ap-images { flex: none; }
+.ap-content-inner > .ap-images > .ap-image { flex: none; width: min-content; }
+.ap-content-inner > .ap-images > .ap-image > img { height: var(--ap-images-h, 6em); width: auto; max-width: none; }
 .ap-zoomable { cursor: zoom-in; }
 .ap-zoom-overlay {
   position: fixed;

@@ -6,6 +6,7 @@ import { existsSync, realpathSync } from 'node:fs'
 import { parseArgs as parseNodeArgs } from 'node:util'
 import fse from 'fs-extra'
 import MarkdownIt from 'markdown-it'
+import { parseSync } from '@slidev/parser'
 // Dezelfde Shiki als Slidev (één versie in package-lock.json).
 import { bundledLanguages } from 'shiki'
 
@@ -230,6 +231,93 @@ export function normalizeRevealClasses(markdown, found = new Set()) {
       found.add('{.r-stretch}')
       return `<ApImage src="${src}" alt="${alt.replace(/"/g, '&quot;')}" />`
     }))
+}
+
+// Een afbeelding alleen op een regel, met een lege regel erboven en eronder,
+// wordt een <ApImage>: ze vult de vrije ruimte van de slide, zoals een
+// <ApImage> zonder opties. De titel tussen aanhalingstekens wordt het
+// onderschrift: ![Een VT100-terminal](images/vt100.jpg "de VT100").
+// Enkel op een gewone slide (geen two-cols, tussentitel …) en niet in een
+// component; daar blijft het een gewone afbeelding. In <Images> wordt elke
+// afbeelding een <ApImage>, ook zonder lege regels ertussen: het component
+// zet ze naast elkaar, even hoog.
+const IMAGE_LINE = /^!\[([^\]]*)\]\(\s*([^)\s]+)(?:\s+(?:"([^"]*)"|'([^']*)'))?\s*\)\s*$/
+const STRETCH_LAYOUTS = new Set([undefined, 'default', 'center'])
+const BLOCK_OPEN = new RegExp(`<(${BLOCK_TAG})${TAG_ATTRS}(?<!/)>`, 'g')
+const BLOCK_CLOSE = new RegExp(`</(${BLOCK_TAG})\\s*>`, 'g')
+
+function apImageTag([, alt, src, title1, title2]) {
+  const caption = title1 ?? title2
+  return `<ApImage src="${escapeHtml(src)}" alt="${escapeHtml(alt)}"${caption ? ` caption="${escapeHtml(caption)}"` : ''} />`
+}
+
+export function markdownImages(markdown) {
+  const text = String(markdown || '')
+  const lines = text.split('\n')
+  for (const slide of parseSync(text, 'deck.md').slides) {
+    const stretch = STRETCH_LAYOUTS.has(slide.frontmatter?.layout)
+    const blank = i => i < slide.contentStart || i >= slide.end || !lines[i].trim()
+    let fence = null
+    let depth = 0
+    let row = 0
+    for (let i = slide.contentStart; i < slide.end; i++) {
+      const line = lines[i]
+      const inCode = fence
+      fence = nextFence(line, fence)
+      if (inCode || fence) continue
+      const image = line.match(IMAGE_LINE)
+      if (image && (row > 0 || (stretch && depth === 0 && blank(i - 1) && blank(i + 1)))) {
+        lines[i] = apImageTag(image)
+        continue
+      }
+      for (const [, tag] of line.matchAll(BLOCK_OPEN)) {
+        depth++
+        if (tag === 'Images') row++
+      }
+      for (const [, tag] of line.matchAll(BLOCK_CLOSE)) {
+        depth = Math.max(0, depth - 1)
+        if (tag === 'Images') row = Math.max(0, row - 1)
+      }
+    }
+  }
+  return lines.join('\n')
+}
+
+// Sneltoetsen: ++Ctrl+Z++ wordt <kbd>Ctrl</kbd>+<kbd>Z</kbd>, ++Esc++ wordt
+// <kbd>Esc</kbd> (de schrijfwijze van MkDocs Material). Niet in code, en niet
+// in C++ (een letter vlak voor de ++).
+const KEY = '[^\\s+](?:[^+\\n]*[^\\s+])?'
+const KEYS = new RegExp(`(?<![\\w+])\\+\\+(${KEY}(?:\\+${KEY})*)\\+\\+(?![\\w+])`, 'g')
+
+export function keyboardKeys(markdown) {
+  return outsideCode(markdown, text => outsideInlineCode(text, part => part.replace(KEYS, (_, keys) =>
+    keys.split('+').map(key => `<kbd>${escapeHtml(key.trim())}</kbd>`).join('+'))))
+}
+
+// Inline code: tussen evenveel backticks, op één regel. Een losse backtick
+// (een teken in een tabel) is gewone tekst.
+function outsideInlineCode(text, fn) {
+  let out = ''
+  let last = 0
+  for (const match of text.matchAll(/(?<!`)(`+)(?!`)[^\n]*?(?<!`)\1(?!`)/g)) {
+    out += fn(text.slice(last, match.index)) + match[0]
+    last = match.index + match[0].length
+  }
+  return out + fn(text.slice(last))
+}
+
+// <Manim name="paden" /> zonder steps: het aantal stappen komt uit de
+// gerenderde animatie (media/paden.json, via stepsOf). Zo klopt het ook nadat
+// iemand een stap toevoegt en opnieuw rendert. Een eigen steps blijft.
+const MANIM_TAG = new RegExp(`<Manim(${TAG_ATTRS})(/?>)`, 'g')
+
+export function fillManimSteps(markdown, stepsOf) {
+  return outsideCode(markdown, text => text.replace(MANIM_TAG, (all, attrs, end) => {
+    if (/(?:^|\s)(?::|v-bind:)?steps\s*=/.test(attrs)) return all
+    const name = attrs.match(/(?:^|\s)name\s*=\s*(?:"([^"]*)"|'([^']*)')/)
+    const steps = name && stepsOf(name[1] ?? name[2])
+    return Number.isInteger(steps) && steps > 0 ? `<Manim :steps="${steps}"${attrs}${end}` : all
+  }))
 }
 
 // Slidev/Vite treats paths like "images/foo.png" inside Markdown/HTML as

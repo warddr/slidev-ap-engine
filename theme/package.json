@@ -23,7 +23,7 @@
       "colorSchema": "light",
       "highlighter": "shiki",
       "lineNumbers": false,
-      "transition": "slide-left"
+      "transition": "ap-fade"
     }
   },
   "dependencies": {
