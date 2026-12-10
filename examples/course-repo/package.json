@@ -6,7 +6,7 @@
     "dev": "node ../slidev-ap-engine/scripts/preview-course.mjs --course .",
     "build": "node ../slidev-ap-engine/scripts/build-course.mjs --course . --out dist/mijn-vak --base /mijn-vak/",
     "build:fast": "node ../slidev-ap-engine/scripts/build-course.mjs --course . --out dist/mijn-vak --base /mijn-vak/ --skip-export",
-    "serve": "node ../slidev-ap-engine/node_modules/vite/bin/vite.js preview --outDir dist",
+    "serve": "node ../slidev-ap-engine/scripts/serve-course.mjs",
     "manim": "node ../slidev-ap-engine/scripts/manim.mjs"
   }
 }

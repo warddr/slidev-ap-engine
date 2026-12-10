@@ -1,17 +1,29 @@
 <!-- Inhoudsvlak van een slide. Loopt de inhoud toch over (lange lijst, grote
      tabel), dan wordt ze proportioneel verkleind tot ze past — op het scherm
-     en in de PDF. Zo loopt er nooit inhoud van de slide af en komt er geen extra
+     en in de PDF. Is er veel plaats over, dan wordt ze iets groter (tot
+     GROW). Zo loopt er nooit inhoud van de slide af en komt er geen extra
      PDF-pagina. De titel (de # bovenaan) blijft even groot, zodat hij op elke
-     slide hetzelfde staat. In de console staat welke slide verkleind werd. -->
+     slide hetzelfde staat. In de console staat welke slide verkleind werd. Korte
+     code in een tabelcel breekt niet af en een kort codeblok is groter (zie
+     utils/code.mjs), tenzij de slide daardoor te vol wordt. -->
 <script setup lang="ts">
 import { onBeforeUnmount, onMounted, ref } from 'vue'
 import { useSlideContext } from '@slidev/client'
+import { keepShortTableCodeTogether } from '../utils/code.mjs'
 
 const { $page } = useSlideContext()
 const box = ref<HTMLElement>()
 const inner = ref<HTMLElement>()
 let observer: ResizeObserver | undefined
+let frame = 0
 let reported = 0
+
+// Een korte slide: groter is beter leesbaar en oogt minder leeg. Hoogstens
+// 15 %, zodat de tekst van slide tot slide ongeveer even groot blijft, en
+// hoogstens tot GROW_ROOM van de hoogte: zo blijft de tekst weg van het
+// AP-logo linksonder.
+const GROW = [1.15, 1.1, 1.05]
+const GROW_ROOM = 0.85
 
 function fit() {
   const el = inner.value
@@ -20,28 +32,73 @@ function fit() {
   const available = box.value.clientHeight - parseFloat(style.paddingTop) - parseFloat(style.paddingBottom)
   if (available <= 0) return
   const title = el.firstElementChild?.tagName === 'H1' ? el.firstElementChild as HTMLElement : undefined
-  el.style.zoom = ''
-  if (title) title.style.zoom = ''
-  const needed = el.scrollHeight
-  if (needed <= available + 1) return
-  // Enkel wat onder de titel staat krimpt; de titel krijgt de omgekeerde zoom.
+  // Enkel wat onder de titel staat zoomt; de titel krijgt de omgekeerde zoom.
+  const zoomTo = (scale: number, room = available) => {
+    el.style.zoom = scale === 1 ? '' : String(scale)
+    if (title) title.style.zoom = scale === 1 ? '' : String(1 / scale)
+    return el.scrollHeight * scale <= room + 1
+  }
+  // Groter maakt de regels korter: niets mag dan opzij uitsteken.
+  const fitsSideways = () => el.scrollWidth <= el.clientWidth + 1
+    && [...el.querySelectorAll('pre')].every(pre => pre.scrollWidth <= pre.clientWidth + 1)
+  zoomTo(1)
   const fixed = title ? title.offsetHeight + parseFloat(getComputedStyle(title).marginBottom) : 0
-  const scale = Math.max(0.5, (available - fixed) / (needed - fixed))
-  el.style.zoom = String(scale)
-  if (title) title.style.zoom = String(1 / scale)
-  if (Math.abs(reported - scale) > 0.01) {
+  el.classList.remove('ap-tight')
+  keepShortTableCodeTogether(el)
+  let needed = el.scrollHeight
+  // Te vol? Eerst wat mooi is maar plaats kost terugdraaien, als dat helpt:
+  // tabelcode mag weer afbreken, een kort codeblok wordt weer klein (0,55 em).
+  const extras: [() => void, () => void][] = [
+    [() => keepShortTableCodeTogether(el, false), () => keepShortTableCodeTogether(el)],
+    [() => el.classList.add('ap-tight'), () => el.classList.remove('ap-tight')],
+  ]
+  for (const [undo, redo] of extras) {
+    if (needed <= available + 1) break
+    undo()
+    if (el.scrollHeight < needed) needed = el.scrollHeight
+    else redo()
+  }
+  if (needed <= available + 1) {
+    const room = available * GROW_ROOM
+    for (const scale of GROW) {
+      if (fixed + (needed - fixed) * scale <= room && zoomTo(scale, room) && fitsSideways()) return
+    }
+    zoomTo(1)
+    return
+  }
+  // Eerste schatting: alles krimpt evenredig. Maar kleiner maakt de regels
+  // breder, en dan is er minder hoogte nodig: zoek de grootste zoom die past.
+  let scale = Math.max(0.5, (available - fixed) / (needed - fixed))
+  if (zoomTo(scale)) {
+    let too = 1
+    for (let i = 0; i < 5; i++) {
+      const mid = (scale + too) / 2
+      if (zoomTo(mid)) scale = mid
+      else too = mid
+    }
+  }
+  zoomTo(scale)
+  if (Math.round(scale * 100) < 100 && Math.abs(reported - scale) > 0.01) {
     reported = scale
     console.warn(`[ap-theme] slide ${$page.value} is te vol: verkleind tot ${Math.round(scale * 100)} %`)
   }
 }
 
 onMounted(() => {
-  observer = new ResizeObserver(() => fit())
+  // Pas in het volgende frame: fit() verandert zelf de grootte van wat de
+  // observer bewaakt, en dat binnen de callback doen geeft "ResizeObserver
+  // loop completed with undelivered notifications".
+  observer = new ResizeObserver(() => {
+    if (!frame) frame = requestAnimationFrame(() => { frame = 0; fit() })
+  })
   if (box.value) observer.observe(box.value)
   if (inner.value) observer.observe(inner.value)
   fit()
 })
-onBeforeUnmount(() => observer?.disconnect())
+onBeforeUnmount(() => {
+  observer?.disconnect()
+  cancelAnimationFrame(frame)
+})
 </script>
 
 <template>

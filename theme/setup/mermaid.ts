@@ -6,13 +6,18 @@ import { defineMermaidSetup } from '@slidev/types'
 // vlakke AP-vlakken (geen "neo"-schaduwranden). fontFamily: Arial, dat
 // overal al geladen is; met het lettertype van het thema (dat nog aan het
 // laden kan zijn) meet mermaid de labels soms verkeerd en worden de vakjes
-// te smal.
+// te smal. fontSize: mermaid tekent standaard op 16 px, op een slide met
+// tekst van 38 px is een diagram dan klein; het groeit mee met de letters (en
+// blijft binnen de slide: .mermaid svg in styles/index.css).
 export default defineMermaidSetup(() => ({
   look: 'classic',
   fontFamily: 'Arial, Helvetica, sans-serif',
+  // Een sequentiediagram heeft eigen lettergroottes.
+  sequence: { actorFontSize: 26, messageFontSize: 26, noteFontSize: 24 },
   theme: 'base',
   themeVariables: {
     fontFamily: 'Arial, Helvetica, sans-serif',
+    fontSize: '26px',
     primaryColor: '#e3f4f6',
     primaryTextColor: '#222222',
     primaryBorderColor: '#009eae',

@@ -24,9 +24,16 @@ tests/                  # npm test (node --test)
 
 Hoe een build verloopt: `loadCourse` leest `course.yml` en de front matter
 van elk deck; per deck kopieert `prepareDeckWorkdir` de deckmap (en
-`public/`, `components/`, … van het vak) naar `.slidev-work/<vak>/<deck>/`;
+`public/`, `components/`, … van het vak) naar `.slidev-work/<vak>/<deck>/`
+(met varianten: `.slidev-work/<vak>/<variant>/<deck>/`);
 `renderDeck` voegt het titelblad en de headmatter toe en verwerkt de notities;
 dan `slidev build` en `slidev export` (PDF). `.slidev-work/` mag altijd weg.
+
+Elk deck heeft een eigen Vite-cache in `.slidev-work/.vite/` (een
+`vite.config.mjs` in de werkmap). Eén gedeelde cache was ongeldig zodra een
+ander deck startte, en een export met een koude cache gaf soms een witte PDF.
+Is de cache van een deck leeg, dan vult `warmViteCache` die eerst met de
+dev-server van Slidev; de export start dan warm.
 
 Componenten in `theme/components/` zijn in elk deck beschikbaar; wat enkel
 de lay-outs gebruiken, staat in `theme/internal/`. Een lay-out moet

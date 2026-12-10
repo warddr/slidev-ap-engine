@@ -14,6 +14,9 @@ Bedoeld voor collega's van AP Hogeschool. Vragen, fouten of wensen:
 - Bouwstenen in AP-stijl: kaartjes, tijdlijnen, balken, kaders, afbeeldingen,
   video, animaties. Het deck `examples/course-repo/slides/componenten` toont
   ze allemaal, telkens met de code ernaast.
+- Eén vak voor twee richtingen (of een basis- en een verdiepingsvak): een
+  ander voorbeeld, een extra slide of een eigen deck per richting. Zie
+  *Varianten* en `examples/varianten`.
 - Een vak staat in een eigen repo (de *vakrepo*) met enkel Markdown en
   afbeeldingen; de engine staat er los van. Bijwerken van de engine = alle
   vakken krijgen de verbetering.
@@ -189,6 +192,16 @@ headmatter:                             # Slidev-opties voor elk deck
 Een lijst `decks:` met `file:` (en eventueel `title`, `slug`, `order`,
 `draft`) legt vast welke decks er zijn, in plaats van alles in `slides/`.
 
+Met `numbering: Les` nummert de engine de lessen zelf ("Les 1: …", "Les 2:
+…") in de volgorde van `order`: geen nummer in de titels, en een les
+tussenvoegen (`order: 2.5`) nummert de rest mee. Een deck met een `label`
+(Extra, Voorbeeld) of in draft krijgt geen nummer. Ook `numbering: Week` of
+`numbering: Hoofdstuk` kan.
+
+Tekst op de slides is te selecteren en te kopiëren (een commando, een URL).
+Liever niet, bv. omdat je met de muis tekent: `selectable: false` onder
+`headmatter:`.
+
 ### Slides en lay-outs
 
 ```md
@@ -219,8 +232,9 @@ rechts
 - `#` is de titel van de slide (hoofdletters, AP-rood, gecentreerd).
 - De front matter van een slide staat **meteen** na de `---`; een gewone slide
   begint met een lege regel.
-- Lay-outs in AP-stijl: `default`, `section` (rode tussentitel),
-  `subsection` (een deeltitel: ziet eruit als `section`, maar staat niet op
+- Lay-outs in AP-stijl: `default`, `section` (rode tussentitel, met
+  daaronder vanzelf de agenda: alle tussentitels van het deck, deze in het
+  wit), `subsection` (een deeltitel: ziet eruit als `section`, maar staat niet op
   de vakpagina), `two-cols`
   (met `::right::`; zonder loopt de tekst over twee kolommen),
   `two-cols-header`, `center`, `end`, `blank`. Andere lay-outs van Slidev
@@ -229,13 +243,19 @@ rechts
   staat; `layout: center` centreert de inhoud verticaal.
 - Een volle slide: `class: text-sm` (alles iets kleiner) of
   `class: compact-table` (grote tabel). Loopt een slide toch over, dan
-  verkleint het thema ze tot ze past (zie *Problemen*).
+  verkleint het thema ze tot ze past (zie *Problemen*). Een korte slide wordt
+  omgekeerd iets groter (tot 115 %): beter leesbaar achteraan in het lokaal.
 - Codeblokken krijgen kleuren; een taal die Slidev niet kent (` ```flux `)
-  wordt gewone tekst, de build meldt welke.
+  wordt gewone tekst, de build meldt welke. Een kort blok (hoogstens 10
+  regels) is groter, zo groot als past; een lang blok blijft klein, zodat de
+  slide niet overloopt. Korte code in een tabel (`systemctl start ssh`) breekt
+  niet af. Wordt een slide daardoor te vol, dan valt dat vanzelf weg.
 - Een terminal: een codeblok ` ```console `. Het wordt een zwart venster,
   groter dan gewone code, met de prompt in kleur (`user@host` groen, het pad
   blauw). Een regel die begint met een prompt (`jan@server:~$ `, `$ `, `# `,
-  `C:\Users\jan> `) is wat je typt, de andere regels zijn output.
+  `C:\Users\jan> `) is wat je typt, de andere regels zijn output. De
+  kopieerknop (rechtsboven, op het scherm) kopieert enkel wat je typt, zonder
+  prompt en output: een student kan het meteen plakken.
 
   ````md
   ```console
@@ -243,6 +263,17 @@ rechts
   /sbin/init
   ```
   ````
+
+- Een melding die opvalt: een blockquote met `[!IMPORTANT]` (of `[!NOTE]`,
+  `[!TIP]`, `[!WARNING]`, `[!CAUTION]`). Ze krijgt een gekleurde rand en een
+  titel (*Belangrijk*, *Opmerking*, *Tip*, *Opgelet*, *Gevaar*; een eigen titel
+  mag achter de `[!…]`). Gewone tekstgrootte: `<Callout>` is een kleine
+  randnotitie.
+
+  ```md
+  > [!IMPORTANT]
+  > Lees altijd wat de package manager voorstelt, voor je bevestigt!
+  ```
 
 ### Componenten
 
@@ -337,6 +368,66 @@ Let op: de notities staan in de repo en in de gebouwde site, ook in
 `presenter`-modus. Geen wachtwoorden of oplossingen die studenten niet mogen
 zien.
 
+### Varianten
+
+Hetzelfde vak voor twee richtingen (Graduaat IoT en Graduaat SNB), of een
+basisvak en een vak dat dieper gaat: schrijf de slides één keer, met hier en
+daar iets enkel voor één variant. Een volledig voorbeeld, met een animatie:
+`examples/varianten`.
+
+In `course.yml`:
+
+```yaml
+variants:
+  iot:
+    label: Graduaat IoT
+  snb:
+    label: Graduaat SNB
+```
+
+- Een stuk van een slide (een ander voorbeeld, een codeblok, een animatie):
+
+  ```md
+  <Only iot>
+
+  Voorbeeld: `mosquitto`, de MQTT-broker op je gateway
+
+  </Only>
+  <Only snb>
+
+  Voorbeeld: `nginx`, de webserver op je server
+
+  </Only>
+  ```
+
+  Binnen een zin mag ook: `<Only iot>sensor</Only><Only snb>server</Only>`.
+- Een hele slide: `only: snb` in de front matter van die slide.
+- Een heel deck: `only: snb` in de front matter van zijn `index.md`.
+- Voor meer varianten tegelijk: `only: iot snb`, `<Only iot snb>`.
+
+Zonder `only` of `<Only>` hoort alles bij elke variant. De build maakt per
+variant een eigen site, met eigen PDF's (`dist/<vak>/iot/`, `…/snb/`), en
+op `dist/<vak>/` een pagina om de variant te kiezen. Wat bij de andere
+variant hoort, staat er niet in, ook niet in de PDF. Een tikfout in een naam
+stopt de build.
+
+Onder een variant mag ook `title:` (anders "<vak> (<label>)"),
+`description:` of `headmatter:`, bv. voor twee vakken met elk een eigen naam:
+
+```yaml
+variants:
+  lpw:
+    title: Low Power Wireless
+  wt:
+    title: Wireless Technologies
+```
+
+Met `numbering: Les` (zie *course.yml*) nummert elke variant haar eigen
+lessen: krijgt IoT geen talstelsels maar wel een les over ARM, dan lopen de
+nummers bij elk gewoon van 1 af.
+
+De preview toont de eerste variant; een andere: `npm run dev -- --variant snb`.
+
 ## Bekijken en bouwen
 
 Vanuit de vakrepo (met het `package.json` uit het voorbeeld):
@@ -347,6 +438,9 @@ npm run build:fast            # het hele vak, zonder PDF's, in dist/
 npm run build                 # met PDF's
 npm run serve                 # dist/ bekijken: http://localhost:4173/mijn-vak/
 ```
+
+`npm run serve` stuurt door zoals GitHub Pages: `http://localhost:4173/` gaat
+naar de vakpagina, een adres zonder slash op het einde naar het adres met.
 
 Of vanuit de engine, met alle opties (`--help` toont ze):
 
@@ -494,7 +588,13 @@ Het aantal klikken (een per `self.step()`) leest de engine uit de `.json`.
   klikken op de video herhaalt de stap. Verder: `height="480px"`,
   `:frame="false"`, `loop`, `at` (zoals bij `v-click`), `alt`.
 - `ap_manim` heeft de kleuren (`RED`, `TEAL`, …) en hulpjes: `text()`,
-  `title()`, `formula()`, `card()`, `wave()`; voor 3D `ApThreeDScene`.
+  `mono()` (code en commando's), `title()`, `formula()`, `card()`,
+  `command_card()`, `wave()`; voor 3D `ApThreeDScene`.
+- Vertellen doet een `ApScene` zelf, zodat dat in elke animatie op dezelfde
+  plaats staat: `self.say("regel 1", "regel 2")` zet een onderschrift onderaan
+  (`top=True`: bovenaan), `self.heading("Type 2")` een titel bovenaan,
+  `self.command("ls -l")` een commando in een terminalkaartje bovenaan. Elk
+  vervangt het vorige; zonder tekst wist het.
   Eigen hulpmodules mogen in `manim/` of `manim/<deck>/` van de vakrepo.
 
 ## De engine bijwerken

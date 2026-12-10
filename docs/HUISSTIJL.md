@@ -60,8 +60,24 @@ Voor de leesbaarheid (WCAG):
   Titel- en tussentitelslide: `#` 2,5 em, `##` 1,6 em.
 - `class: text-sm`: alles × 0,85. `class: compact-table`: tabel op 0,6 em.
 - Code: 0,55 em, Monokai-achtergrond, 90 % breed met schaduw (zoals reveal.js).
-- Loopt een slide toch over, dan verkleint `internal/ApFitContent.vue` ze
-  (tot hoogstens 50 %) en meldt dat in de console.
+  Een kort blok (hoogstens 10 regels) tot 0,7 em, zoals de terminal, zolang de
+  langste regel past. Korte code in een tabelcel (hoogstens 30 tekens) breekt
+  niet af. Allebei enkel als de slide daardoor niet te vol wordt.
+- Code in de lopende tekst: een lichtgrijze chip (9 % van de tekstkleur), niet
+  in titels.
+- Opsommingstekens in AP-rood; op een rode of gekleurde achtergrond in de
+  tekstkleur.
+- Titels in even lange regels (`text-wrap: balance`), tekst zonder los woord
+  op de laatste regel (`text-wrap: pretty`).
+- Melding (`> [!IMPORTANT]` …): gewone tekstgrootte, gekleurde rand links,
+  kleine titel in de kleur van de rand.
+- Loopt een slide toch over, dan verkleint `internal/ApFitContent.vue` ze, zo
+  weinig als nodig (tot hoogstens 50 %), en meldt dat in de console. Is er
+  plaats over, dan wordt de inhoud 105, 110 of 115 % groot; de titel blijft
+  even groot.
+- Tussentitel: de agenda eronder, op 0,75 em, de andere onderdelen 70 % wit.
+- Voortgang: een lijn van 5 px onderaan, AP-rood (wit op een rode slide),
+  enkel op het scherm.
 
 ## Beelden
 

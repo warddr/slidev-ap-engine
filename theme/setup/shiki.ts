@@ -1,5 +1,6 @@
 import { defineShikiSetup } from '@slidev/types'
 import type { ShikiTransformer } from 'shiki'
+import { codeShape, isShortCode } from '../utils/code.mjs'
 import { splitTerminalLine, TERMINAL_LANGUAGES } from '../utils/terminal.mjs'
 
 type Node = { type: string, value?: string, children?: Node[] }
@@ -25,11 +26,24 @@ const terminal: ShikiTransformer = {
   },
 }
 
+// Een kort codeblok krijgt de klasse ap-code-short en de lengte van zijn
+// langste regel (--ap-code-chars): styles/index.css maakt het dan groter, zo
+// groot als past. Een terminal is al groot.
+const shortCode: ShikiTransformer = {
+  name: 'ap:short-code',
+  pre(node) {
+    if (TERMINAL_LANGUAGES.has(this.options.lang) || !isShortCode(this.source)) return
+    this.addClassToHast(node, 'ap-code-short')
+    const style = String(node.properties.style ?? '').replace(/;?\s*$/, '')
+    node.properties.style = `${style ? `${style};` : ''}--ap-code-chars:${codeShape(this.source).width}`
+  },
+}
+
 // Monokai, zoals de codeblokken van de Hugo-site (Chroma, standaardstijl).
 export default defineShikiSetup(() => ({
   themes: {
     dark: 'monokai',
     light: 'monokai',
   },
-  transformers: [terminal],
+  transformers: [terminal, shortCode],
 }))

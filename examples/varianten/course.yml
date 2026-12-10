@@ -1,0 +1,15 @@
+# Voorbeeld van een vak voor twee richtingen. Elke variant wordt een eigen
+# site met eigen PDF's; de vakpagina laat eerst de richting kiezen.
+title: Besturingssystemen
+description: Voorbeeldvak met twee varianten — dezelfde les voor Graduaat IoT en Graduaat SNB
+date: 2026–2027
+notesMode: presenter
+
+# De varianten. Een naam (iot, snb) komt in de URL; label is wat de
+# studenten zien. Wat er nog onder een variant staat (title, description,
+# headmatter, …) vervangt dat van het vak, enkel voor die variant.
+variants:
+  iot:
+    label: Graduaat IoT
+  snb:
+    label: Graduaat SNB

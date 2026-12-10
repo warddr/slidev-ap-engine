@@ -113,6 +113,10 @@
   word-wrap: break-word;
 }
 .ap-slide h1 { font-size: 1.6em; }
+/* Geen los woord op de laatste regel: titels in even lange regels, tekst
+   zonder weeskind. */
+.ap-slide :is(h1, h2, h3) { text-wrap: balance; }
+.ap-slide :is(p, li, td, th, blockquote) { text-wrap: pretty; }
 .ap-slide h2 { font-size: 1.3em; }
 .ap-slide h3,
 .ap-slide h4 { font-size: 1em; }
@@ -138,6 +142,10 @@
 .ap-slide ol ul { display: block; margin-left: 40px; }
 /* Takenlijstjes (- [ ] ...): enkel het vakje, geen bolletje. */
 .ap-slide li:has(> input[type="checkbox"]) { list-style: none; }
+/* Opsommingstekens in AP-rood; op een gekleurde achtergrond in de tekstkleur. */
+.ap-slide li::marker { color: var(--ap-red); }
+.ap-title-master li::marker,
+.ap-slide :is(.card, .callout, .markdown-alert) li::marker { color: inherit; }
 .ap-slide li > input[type="checkbox"] { width: 0.7em; height: 0.7em; margin: 0 0.3em 0 -1em; vertical-align: middle; accent-color: var(--ap-red); }
 
 .ap-slide a {
@@ -163,6 +171,14 @@
   /* Geen ligaturen: in de les moet --> er ook als --> uitzien. */
   font-variant-ligatures: none;
 }
+/* Code in de lopende tekst: een lichte "chip", zodat een pad of commando
+   opvalt in de zin. De kleur volgt de tekst, ook op een gekleurde kaart. */
+.ap-slide :not(pre) > code {
+  padding: 0.05em 0.25em;
+  border-radius: 0.2em;
+  background: color-mix(in srgb, currentColor 9%, transparent);
+}
+.ap-slide :is(h1, h2, h3) code { padding: 0; background: none; }
 
 /* Codeblokken: 90 % breed, met schaduw (reveal). */
 .ap-slide .slidev-code-wrapper {
@@ -176,6 +192,19 @@
    bash (user@host groen, pad blauw), het commando wit, de output lichtgrijs.
    Groter dan code (0,7 em), lange regels lopen door op de volgende lijn. Zo
    breed als de langste regel, minstens de helft van de slide. */
+/* Kort codeblok (hoogstens 10 regels, zie utils/code.mjs): groter, tot de
+   grootte van de terminal (0,7 em), zolang de langste regel in het blok past.
+   setup/shiki.ts zet de lengte van die regel in --ap-code-chars; 100cqi is de
+   breedte van het blok, een teken van een monospace-letter is ± 0,6 em breed.
+   Past de regel niet, dan wordt de code kleiner, nooit kleiner dan gewone
+   code. Niet in een callout: dat kader is zo breed als zijn inhoud. */
+.ap-slide .slidev-code-wrapper:has(> .ap-code-short):not(.callout *) { container-type: inline-size; }
+.ap-slide .slidev-code-wrapper:not(.callout *) > .slidev-code.ap-code-short {
+  --slidev-code-font-size: clamp(0.55em, calc((100cqi - 24px) / (var(--ap-code-chars) * 0.61)), 0.7em);
+}
+/* Te volle slide (ApFitContent zet .ap-tight): kort blok weer gewoon klein. */
+.ap-slide .ap-tight .slidev-code-wrapper > .slidev-code.ap-code-short { --slidev-code-font-size: 0.55em; }
+
 .ap-slide .slidev-code-wrapper:has(> .ap-terminal) {
   --slidev-code-margin: 0.4em auto;
   width: fit-content;
@@ -197,6 +226,11 @@
 .ap-slide .ap-terminal .ap-term-cmd { color: #ffffff; }
 .ap-slide .ap-terminal .ap-term-path { color: #729fcf; font-weight: 700; }
 .ap-slide .ap-terminal .ap-term-out { color: #d3d7cf; }
+/* Wie een terminal selecteert, kopieert de prompt niet mee; de kopieerknop
+   kopieert enkel de commando's (setup/main.ts) en toont dan een vinkje. */
+.ap-slide .ap-terminal :is(.ap-term-user, .ap-term-sep, .ap-term-path, .ap-term-sym) { user-select: none; }
+.slidev-code-copy.ap-copied svg { visibility: hidden; }
+.slidev-code-copy.ap-copied::after { content: "✓"; position: absolute; inset: 0; display: grid; place-items: center; color: #8ae234; font-weight: 700; }
 
 .ap-slide table {
   margin: auto;
@@ -211,6 +245,8 @@
 .ap-slide table th[align="right"],
 .ap-slide table td[align="right"] { text-align: right; }
 .ap-slide table tbody tr:last-child td { border-bottom: none; }
+/* Korte code in een cel breekt niet af (ApFitContent zet .ap-nowrap). */
+.ap-slide :is(td, th) code.ap-nowrap { white-space: nowrap; }
 
 .ap-slide img { max-width: 95%; max-height: 95%; }
 
@@ -232,6 +268,7 @@
 /* Toetsen (<kbd>, of ++Ctrl+Z++ in de Markdown): een toets met een rand, in
    de kleur van de tekst eromheen, zodat ze ook op een gekleurde card past. */
 .ap-slide :is(h1, h2, h3) kbd { text-transform: none; font-weight: 400; }
+.ap-keys { white-space: nowrap; }
 .ap-slide kbd {
   display: inline-block;
   min-width: 1.4em;
@@ -268,6 +305,21 @@
 .ap-title-master h2 { font-size: 1.6em; }
 .ap-title-master h3 { font-size: 1.3em; }
 .ap-title-master p { margin: 0.4em 0; }
+
+/* Agenda op een tussentitel (layouts/section.vue): de onderdelen van het
+   deck, genummerd en klein, dit onderdeel in het wit. */
+.ap-slide .ap-agenda {
+  align-self: center;
+  margin: 1.4em 0 0;
+  padding: 0.5em 0 0 0;
+  border-top: 2px solid rgba(255, 255, 255, 0.4);
+  list-style: none;
+  counter-reset: agenda;
+  font-size: 0.75em;
+}
+.ap-title-master .ap-agenda li { counter-increment: agenda; margin: 0.15em 0; color: rgba(255, 255, 255, 0.7); }
+.ap-title-master .ap-agenda li::before { content: counter(agenda); display: inline-block; width: 1.5em; font-weight: 700; }
+.ap-title-master .ap-agenda li.ap-agenda-here { color: #fff; font-weight: 700; }
 
 /* EU-label "AI modified/generated" rechtsboven op de titelslide. */
 .ap-ai-label {
@@ -524,6 +576,39 @@ html.ap-blackout-remote::after {
 .callout { --slidev-code-margin: 0.4em 0; --slidev-code-font-size: 0.9em; }
 .callout .slidev-code-wrapper { width: auto; }
 
+/* Meldingen zoals op GitHub: > [!IMPORTANT] … (zie alertTitles in
+   scripts/lib.mjs). Gewone tekstgrootte, niet de 0,55 em van een callout:
+   voor een boodschap die moet opvallen. De titel klein en in de kleur van de
+   rand. */
+.ap-slide .markdown-alert {
+  width: fit-content;
+  max-width: 90%;
+  margin: 0.5em auto;
+  padding: 0.3em 0.8em 0.4em;
+  border-left: 0.2em solid var(--ap-c);
+  border-radius: 0.2em;
+  background: color-mix(in srgb, var(--ap-c) 10%, transparent);
+  text-align: left;
+}
+.ap-slide .markdown-alert > p { margin: 0.2em 0; }
+.ap-slide .markdown-alert > .markdown-alert-title {
+  display: flex;
+  align-items: center;
+  gap: 0.35em;
+  margin: 0 0 0.1em;
+  font-size: 0.6em;
+  font-weight: 700;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  color: var(--ap-c);
+}
+.ap-slide .markdown-alert-title svg { width: 1.1em; height: 1.1em; margin: 0; fill: currentColor; }
+.ap-slide .markdown-alert-note { --ap-c: var(--ap-teal); }
+.ap-slide .markdown-alert-tip { --ap-c: var(--ap-green); }
+.ap-slide .markdown-alert-important { --ap-c: var(--ap-red); }
+.ap-slide .markdown-alert-warning { --ap-c: var(--ap-orange); }
+.ap-slide .markdown-alert-caution { --ap-c: var(--ap-magenta); }
+
 /* Caption: bijschrift / bronvermelding */
 .caption { font-size: 0.4em; color: var(--ap-muted); margin-top: 0.2em; }
 .caption p { margin: 0; }
@@ -598,3 +683,16 @@ html.ap-blackout-remote::after {
 .ap-manim-steps span.on { background: var(--ap-red); }
 .ap-manim-missing { border: 4px dashed var(--ap-light-gray); padding: 40px 56px; font-size: 0.7em; line-height: 1.5; }
 .ap-manim-missing code { font-size: 0.6em; }
+
+/* Voortgang onderaan (global-bottom.vue): enkel op het scherm. */
+.ap-progress {
+  position: absolute;
+  left: 0;
+  bottom: 0;
+  z-index: 10;
+  height: 5px;
+  background: var(--ap-red);
+  transition: width 0.3s ease;
+}
+.ap-progress-light { background: rgba(255, 255, 255, 0.7); }
+@media print { .ap-progress { display: none; } }

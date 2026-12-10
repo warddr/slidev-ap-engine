@@ -37,3 +37,13 @@ function parts(list) {
 }
 
 export const TERMINAL_LANGUAGES = new Set(['console', 'shellsession'])
+
+// Wat de kopieerknop van een terminal kopieert (setup/main.ts): enkel de
+// commando's, zonder prompt en output, klaar om te plakken. Staat er geen
+// enkele prompt in, dan alles.
+export function terminalCommands(text) {
+  const commands = String(text ?? '').split('\n')
+    .map(line => splitTerminalLine(line).find(([kind]) => kind === 'cmd')?.[1].trim())
+    .filter(Boolean)
+  return commands.length ? commands.join('\n') : String(text ?? '')
+}

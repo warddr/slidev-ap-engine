@@ -20,16 +20,21 @@ import {
   blankLinesInComponents,
   markdownImages,
   keyboardKeys,
+  alertTitles,
   fillManimSteps,
   injectFrontmatter,
   nextFence,
   outsideCode,
   collapseBlankLines,
+  variantList,
+  variantBlocks,
+  writeViteConfig,
   UserError,
 } from './lib.mjs'
+import { inOutline } from '../theme/utils/outline.mjs'
 
 // Front matter keys that only steer the engine; they never reach Slidev.
-const BUILD_KEYS = ['slug', 'order', 'notesMode', 'notes_mode', 'titlePage', 'title_page', 'publish', 'draft', 'image', 'label']
+const BUILD_KEYS = ['slug', 'order', 'notesMode', 'notes_mode', 'titlePage', 'title_page', 'publish', 'draft', 'image', 'label', 'only']
 
 // A deck in slides/<naam>/index.md takes its slug from the folder. In order of
 // preference: one folder has one deck, other .md files there are just files.
@@ -41,11 +46,18 @@ const NOTES_MODES = ['external', 'presenter', 'inline']
 export const COURSE_DIRS = ['public', 'components', 'snippets', 'layouts', 'styles', 'setup']
 
 // includeDrafts: ook decks met `draft: true` / `publish: false` (voor de preview).
-export async function loadCourse(courseDir, { includeDrafts = false } = {}) {
+// variant: welke variant (zie variantsOf); standaard de eerste.
+export async function loadCourse(courseDir, { includeDrafts = false, variant } = {}) {
   if (!existsSync(courseDir) || !statSync(courseDir).isDirectory())
     throw new UserError(`De vakrepo ${courseDir} bestaat niet. Geef het pad met --course.`)
   const raw = await readTextIfExists(path.join(courseDir, 'course.yml'))
-  const parsed = raw ? yamlObject(raw, 'course.yml') : {}
+  const course = raw ? yamlObject(raw, 'course.yml') : {}
+  const variants = variantsOf(course)
+  const chosen = variant ? variants.find(v => v.name === variant) : variants[0]
+  if (variant && !chosen)
+    throw new UserError(variants.length ? `Geen variant ${variant}. Varianten van dit vak: ${variants.map(v => v.name).join(', ')}` : `Dit vak heeft geen varianten (variants: in course.yml), dus ook geen ${variant}.`)
+  const parsed = withVariant(course, chosen)
+  const checkOnly = onlyChecker(variants)
   if (parsed.notesMode || parsed.notes_mode) normalizeNotesMode(parsed.notesMode || parsed.notes_mode, 'course.yml')
 
   // course.yml is optional. Prefer metadata in each slide deck's Markdown front matter.
@@ -72,6 +84,8 @@ export async function loadCourse(courseDir, { includeDrafts = false } = {}) {
       skippedDrafts++
       continue
     }
+    const only = deck.only ?? fm.only
+    if (only !== undefined && !checkOnly(variantList(only), file).includes(chosen?.name)) continue
 
     const name = path.basename(file, '.md')
     const defaultSlug = isFolderEntry(file) ? path.basename(path.dirname(absolute)) : name
@@ -109,6 +123,8 @@ export async function loadCourse(courseDir, { includeDrafts = false } = {}) {
     throw new UserError(`Geen decks gevonden in ${path.join(courseDir, 'slides')}${skippedDrafts ? ` (${skippedDrafts} met draft: true tellen niet mee)` : ''}. Zet elk deck in slides/<naam>/index.md.`)
   }
 
+  numberDecks(normalized, parsed.numbering)
+
   const firstDeck = normalized[0]
   const title = parsed.title || parsed.course || firstDeck.course || path.basename(courseDir)
   const date = parsed.date || firstDeck.date || ''
@@ -130,7 +146,79 @@ export async function loadCourse(courseDir, { includeDrafts = false } = {}) {
     // Extra Slidev headmatter for every deck of this course (aspectRatio, aiLabel, ...).
     headmatter: parsed.headmatter && typeof parsed.headmatter === 'object' ? parsed.headmatter : {},
     decks: normalized,
+    // Het vak zelf, zonder de variant: voor de keuzepagina.
+    courseTitle: course.title || course.course || title,
+    courseDescription: course.description || '',
+    variant: chosen?.name || '',
+    variants,
+    checkOnly,
   }
+}
+
+// Varianten van een vak: hetzelfde vak voor twee richtingen, of een basis- en
+// een verdiepingsvak. In course.yml:
+//
+//   variants:
+//     iot:
+//       label: Graduaat IoT
+//     snb:
+//       label: Graduaat SNB
+//
+// Elke variant wordt een eigen site, met de lessen die bij haar horen. Wat
+// onder een variant staat (title, description, headmatter, …) vervangt dat van
+// het vak; zonder eigen title is het "<titel van het vak> (<label>)".
+function variantsOf(parsed) {
+  const list = parsed.variants
+  if (list === undefined) return []
+  if (!list || typeof list !== 'object' || Array.isArray(list) || !Object.keys(list).length)
+    throw new UserError('course.yml: variants: is een lijst van namen, elk met eventueel label: en title: (zie de README).')
+  return Object.entries(list).map(([name, settings]) => {
+    if (!/^[a-z0-9-]+$/.test(name)) throw new UserError(`course.yml: de variant "${name}" mag enkel kleine letters, cijfers en - bevatten (ze komt in de URL).`)
+    const own = settings && typeof settings === 'object' ? settings : {}
+    return { ...own, name, label: String(own.label || name.toUpperCase()) }
+  })
+}
+
+function withVariant(parsed, variant) {
+  const { variants: _, ...course } = parsed
+  if (!variant) return course
+  const { name: _name, label, ...own } = variant
+  return {
+    ...course,
+    ...own,
+    title: own.title || `${course.title || course.course || ''} (${label})`.trim(),
+    headmatter: { ...course.headmatter, ...own.headmatter },
+  }
+}
+
+// Kijkt de namen achter only: na: elke naam moet een variant van het vak zijn.
+function onlyChecker(variants) {
+  const names = variants.map(v => v.name)
+  return (list, where) => {
+    const unknown = list.filter(name => !names.includes(name))
+    if (unknown.length)
+      throw new UserError(names.length ? `${where}: ${unknown.join(', ')} is geen variant van dit vak (varianten: ${names.join(', ')}).` : `${where}: only: of <Only> werkt enkel als course.yml varianten heeft (variants:).`)
+    return list
+  }
+}
+
+// Wat niet bij de gekozen variant hoort, gaat eruit: slides met `only:` in hun
+// front matter en stukken tussen <Only …> en </Only> (zie variantBlocks).
+function keepVariant(markdown, config, file) {
+  const where = path.basename(file)
+  let text = markdown.replace(/^\s*\n/, '')
+  if (/^only\s*:/m.test(text)) {
+    const lines = text.split('\n')
+    const slides = parseSync(text, file).slides.filter(slide => slide.frontmatter?.only !== undefined)
+    for (const slide of slides.reverse()) {
+      if (!config.checkOnly(variantList(slide.frontmatter.only), where).includes(config.variant))
+        lines.splice(slide.start, slide.end - slide.start)
+    }
+    // Viel de eerste slide weg, dan begint de tekst met een --- zonder front
+    // matter: die hoort er dan niet meer.
+    text = lines.join('\n').replace(/^\s*---[ \t]*\n(?=[ \t]*\n)/, '')
+  }
+  return variantBlocks(text, config.variant, names => config.checkOnly(names, where))
 }
 
 // Copies everything Slidev needs for one deck into workDir, which becomes the
@@ -143,6 +231,7 @@ export async function prepareDeckWorkdir({ config, deck, workDir, themeAssets = 
   const { courseDir } = config
   await fse.emptyDir(workDir)
   await fse.ensureDir(path.join(workDir, 'public'))
+  await writeViteConfig(workDir)
 
   if (themeAssets) await copyIfExists(path.join(engineRoot, 'theme', 'assets'), path.join(workDir, 'public', 'ap-theme'))
   for (const dir of COURSE_DIRS) {
@@ -238,7 +327,7 @@ function isDeckFolder(dir) {
 export async function renderDeck({ config, deck, base, siteBase = base, notesMode: notesModeOverride, pdf = true }) {
   const notesMode = normalizeNotesMode(notesModeOverride || deck.notesMode || config.notesMode)
   const { body: source } = splitFrontmatter(await fs.readFile(deck.absolute, 'utf8'))
-  const body = await inlineImports(source, deck.absolute)
+  const body = keepVariant(await inlineImports(source, deck.absolute), config, deck.absolute)
   const extracted = extractNotes(body)
   let content = extracted.text
 
@@ -282,6 +371,7 @@ export async function renderDeck({ config, deck, base, siteBase = base, notesMod
   markdown = markdownImages(markdown)
   markdown = blankLinesInComponents(markdown)
   markdown = keyboardKeys(markdown)
+  markdown = alertTitles(markdown)
   markdown = fillManimSteps(markdown, name => manimSteps(deckDir, name))
   markdown = normalizeRelativeAssetPaths(markdown)
   markdown = normalizeCodeLanguages(markdown, unknownLanguages)
@@ -346,7 +436,6 @@ export async function inlineImports(markdown, file, chain = [file]) {
 // als er geen # is of als die enkel de naam van het vak of deck herhaalt
 // ("# Netwerken IoT / ## ARP"). Pauzes, "Vragen?", een deeltitel binnen een
 // onderwerp (layout: subsection) en `outline: false` tellen niet mee.
-const NOT_IN_OUTLINE = /^(?:\p{Extended_Pictographic}\s*)*(?:(?:koffie)?pauze|break|vragen\s*\??|einde|bedankt)\s*[!.?]*$/iu
 export function outlineOf(markdown, skip = []) {
   const same = new Set(skip.filter(Boolean).map(t => plainText(t).toLowerCase()))
   const outline = []
@@ -358,7 +447,7 @@ export function outlineOf(markdown, skip = []) {
     const heading = level => plainText(slide.content.match(new RegExp(`^${level}[ \\t]+(.+)$`, 'm'))?.[1] || '')
     let title = heading('#')
     if (!title || same.has(title.toLowerCase())) title = heading('##') || title
-    if (!title || NOT_IN_OUTLINE.test(title) || outline.at(-1)?.title === title) continue
+    if (!inOutline(title) || outline.at(-1)?.title === title) continue
     outline.push({ title, slide: visible })
   }
   return outline
@@ -516,6 +605,10 @@ function buildHeadmatter(config, deck, { addTitlePage, firstSlide = {}, pdfUrl, 
     apPdf: pdfUrl,
     apNotes: notesUrl,
     drawings: { persist: false },
+    // Tekst op de slides selecteren en kopiëren (een commando, een URL):
+    // Slidev zet dat standaard uit. Een vak kan het uitzetten met
+    // headmatter: { selectable: false } in course.yml.
+    selectable: true,
     defaults: { layout: 'default' },
   }
 
@@ -523,6 +616,8 @@ function buildHeadmatter(config, deck, { addTitlePage, firstSlide = {}, pdfUrl, 
   // but build-only keys are removed so they do not leak into Slidev config.
   const original = { ...deck.frontmatterObject }
   for (const key of BUILD_KEYS) delete original[key]
+  // De titel van het deck zelf: die kan uit course.yml komen of genummerd zijn.
+  delete original.title
 
   const merged = stripEmpty({ ...base, ...config.headmatter, ...original, ...firstSlide })
 
@@ -573,6 +668,22 @@ function yamlObject(text, file) {
 
 function firstHeading(markdown) {
   return String(markdown || '').match(/^#\s+(.+?)\s*$/m)?.[1]?.trim()
+}
+
+// numbering: Les in course.yml: de engine nummert de lessen zelf, "Les 1: …",
+// "Les 2: …", in de volgorde van order. Per variant, dus een les die één
+// richting niet heeft, schuift de nummers niet op. Een deck met een label
+// (Extra, Voorbeeld) of in draft krijgt geen nummer. Een nummer dat al in de
+// titel staat ("Les 3: Linux"), wordt vervangen.
+export function numberDecks(decks, numbering) {
+  if (!numbering) return
+  const word = numbering === true ? 'Les' : String(numbering).trim()
+  const existing = new RegExp(`^${word.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\s*\\d+\\w*\\s*[:—–-]\\s+`, 'i')
+  let number = 0
+  for (const deck of decks) {
+    if (deck.draft || (deck.label ?? deck.frontmatterObject?.label) !== undefined) continue
+    deck.title = `${word} ${++number}: ${deck.title.replace(existing, '')}`
+  }
 }
 
 function numberOrDefault(value, fallback) {

@@ -12,6 +12,7 @@ const USAGE = `Gebruik: npm run preview:course -- --course <vakrepo> [--deck] <s
   --course <map>        de vakrepo (standaard: de huidige map)
   --deck <slug>         het deck (standaard: het eerste); ook decks met draft: true.
                         --deck mag weg: npm run preview:course -- --course ../vak les02
+  --variant <naam>      bij een vak met varianten: welke (standaard: de eerste)
   --port <nummer>       poort van de preview (standaard: 3030)
   --notes-mode <modus>  external, presenter of inline
   -h, --help            deze uitleg`
@@ -20,6 +21,7 @@ async function main() {
   const args = readCli(process.argv.slice(2), {
     'course': { type: 'string' },
     'deck': { type: 'string' },
+    'variant': { type: 'string' },
     'port': { type: 'string' },
     'notes-mode': { type: 'string' },
   }, USAGE, { positionals: 1 })
@@ -32,7 +34,8 @@ async function main() {
     ? decks.find(d => d.slug === args.deck || d.file === args.deck || path.basename(d.file, '.md') === args.deck)
     : decks[0])
 
-  const config = await loadCourse(courseDir, { includeDrafts: true })
+  const load = () => loadCourse(courseDir, { includeDrafts: true, variant: args.variant })
+  const config = await load()
   const deck = findDeck(config.decks)
   if (!deck) throw new UserError(`Geen deck ${args.deck}. Decks van dit vak: ${config.decks.map(d => d.slug).join(', ')}`)
 
@@ -42,7 +45,7 @@ async function main() {
 
   // Telkens het vak opnieuw lezen: front matter en course.yml tellen ook.
   const render = async () => {
-    const fresh = await loadCourse(courseDir, { includeDrafts: true })
+    const fresh = await load()
     const rendered = await renderDeck({ config: fresh, deck: findDeck(fresh.decks) || deck, base: '/', notesMode, pdf: false })
     fs.writeFileSync(entry, rendered.markdown, 'utf8')
   }
@@ -79,7 +82,8 @@ async function main() {
     }))
   }
 
-  console.log(`\n[preview] ${deck.slug}${deck.draft ? ' (draft)' : ''}: bewerk ${path.relative(process.cwd(), deck.absolute)}, de browser volgt vanzelf.\n`)
+  const variant = config.variant ? ` (variant ${config.variant}; andere: ${config.variants.map(v => `--variant ${v.name}`).join(', ')})` : ''
+  console.log(`\n[preview] ${deck.slug}${deck.draft ? ' (draft)' : ''}${variant}: bewerk ${path.relative(process.cwd(), deck.absolute)}, de browser volgt vanzelf.\n`)
   try {
     await runSlidev([entry, '--port', port], { cwd: workDir })
   }

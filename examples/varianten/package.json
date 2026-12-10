@@ -1,0 +1,13 @@
+{
+  "name": "besturingssystemen-voorbeeld",
+  "private": true,
+  "description": "Voorbeeldvak met twee varianten (IoT en SNB), gebouwd met slidev-ap-engine (verwacht in ../slidev-ap-engine).",
+  "scripts": {
+    "dev": "node ../slidev-ap-engine/scripts/preview-course.mjs --course .",
+    "dev:snb": "node ../slidev-ap-engine/scripts/preview-course.mjs --course . --variant snb",
+    "build": "node ../slidev-ap-engine/scripts/build-course.mjs --course . --out dist/besturingssystemen --base /besturingssystemen/",
+    "build:fast": "node ../slidev-ap-engine/scripts/build-course.mjs --course . --out dist/besturingssystemen --base /besturingssystemen/ --skip-export",
+    "serve": "node ../slidev-ap-engine/scripts/serve-course.mjs",
+    "manim": "node ../slidev-ap-engine/scripts/manim.mjs"
+  }
+}

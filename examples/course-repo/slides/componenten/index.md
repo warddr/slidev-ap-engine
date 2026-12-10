@@ -850,6 +850,21 @@ layout: section
 
 ---
 
+# Melding: een boodschap die opvalt
+
+> [!IMPORTANT]
+> Lees altijd wat de package manager voorstelt, voor je bevestigt!
+
+````md
+> [!IMPORTANT]
+> Lees altijd wat de package manager voorstelt, voor je bevestigt!
+````
+
+- Gewone tekstgrootte, groter dan een `<Callout>` (een randnotitie)
+- `[!NOTE]` · `[!TIP]` · `[!IMPORTANT]` · `[!WARNING]` · `[!CAUTION]`; een eigen titel mag erachter: `> [!WARNING] Back-up!`
+
+---
+
 # Audio: een geluidsfragment met afspeelknop
 
 <ApAudio src="audio/dialup-modem.mp3" caption="Voorbeeld: 56k-modemgeluid (public domain, archive.org)" />

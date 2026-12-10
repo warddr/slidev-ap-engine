@@ -12,7 +12,7 @@
     "preview:course": "node scripts/preview-course.mjs",
     "migrate:hugo": "node scripts/migrate-hugo-to-slidev.mjs",
     "manim": "node scripts/manim.mjs",
-    "serve": "vite preview --outDir",
+    "serve": "node scripts/serve-course.mjs --outDir",
     "test": "node --test \"tests/*.test.mjs\""
   },
   "dependencies": {

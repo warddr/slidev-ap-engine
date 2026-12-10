@@ -69,6 +69,42 @@ export async function copyIfExists(src, dest) {
 // Windows en met spaties in een pad ("OneDrive - AP Hogeschool").
 const slidevCli = path.join(engineRoot, 'node_modules', '@slidev', 'cli', 'bin', 'slidev.mjs')
 
+// Vite bundelt de afhankelijkheden van Slidev en bewaart dat in een cache.
+// Standaard delen alle decks één cache, en die is ongeldig zodra een ander
+// deck start (een andere map): elke PDF-export begon dan koud, en een koude
+// start geeft soms een witte PDF. Daarom een eigen cache per werkmap, buiten
+// die map (ze wordt bij elke build leeggemaakt).
+const workRootDir = path.join(engineRoot, '.slidev-work')
+
+export function viteCacheDir(workDir) {
+  const relative = path.relative(workRootDir, workDir)
+  return relative && !relative.startsWith('..') && !path.isAbsolute(relative)
+    ? path.join(workRootDir, '.vite', relative)
+    : path.join(workDir, 'node_modules', '.vite')
+}
+
+export async function writeViteConfig(workDir) {
+  await fs.writeFile(path.join(workDir, 'vite.config.mjs'),
+    `// Gemaakt door slidev-ap-engine: een eigen Vite-cache voor dit deck.\nexport default { cacheDir: ${JSON.stringify(viteCacheDir(workDir))} }\n`)
+}
+
+// Een lege cache eerst vullen: de dev-server van Slidev bundelt bij het
+// starten alle afhankelijkheden, en de export erna start dan warm.
+export async function warmViteCache({ entry, workDir }) {
+  const metadata = path.join(viteCacheDir(workDir), 'deps', '_metadata.json')
+  if (existsSync(metadata) || !existsSync(slidevCli)) return
+  const child = spawn(process.execPath, [slidevCli, entry], { stdio: 'ignore', cwd: workDir })
+  const exited = new Promise(resolve => child.on('close', resolve))
+  try {
+    for (let i = 0; i < 1200 && !existsSync(metadata) && child.exitCode === null; i++)
+      await new Promise(resolve => setTimeout(resolve, 100))
+  }
+  finally {
+    if (child.exitCode === null) child.kill()
+    await exited
+  }
+}
+
 export function runSlidev(args, { cwd } = {}) {
   if (!existsSync(slidevCli)) throw new UserError('Slidev is niet geïnstalleerd: voer eerst `npm ci` uit in de engine.')
   return new Promise((resolve, reject) => {
@@ -285,25 +321,98 @@ export function markdownImages(markdown) {
 
 // Sneltoetsen: ++Ctrl+Z++ wordt <kbd>Ctrl</kbd>+<kbd>Z</kbd>, ++Esc++ wordt
 // <kbd>Esc</kbd> (de schrijfwijze van MkDocs Material). Niet in code, en niet
-// in C++ (een letter vlak voor de ++).
+// in C++ (een letter vlak voor de ++). Een combinatie staat in een
+// <span class="ap-keys">, zodat ze niet over twee regels breekt.
 const KEY = '[^\\s+](?:[^+\\n]*[^\\s+])?'
 const KEYS = new RegExp(`(?<![\\w+])\\+\\+(${KEY}(?:\\+${KEY})*)\\+\\+(?![\\w+])`, 'g')
 
 export function keyboardKeys(markdown) {
-  return outsideCode(markdown, text => outsideInlineCode(text, part => part.replace(KEYS, (_, keys) =>
-    keys.split('+').map(key => `<kbd>${escapeHtml(key.trim())}</kbd>`).join('+'))))
+  return outsideCode(markdown, text => outsideInlineCode(text, part => part.replace(KEYS, (_, keys) => {
+    const html = keys.split('+').map(key => `<kbd>${escapeHtml(key.trim())}</kbd>`).join('+')
+    return keys.includes('+') ? `<span class="ap-keys">${html}</span>` : html
+  })))
 }
 
 // Inline code: tussen evenveel backticks, op één regel. Een losse backtick
 // (een teken in een tabel) is gewone tekst.
+const INLINE_CODE = /(?<!`)(`+)(?!`)[^\n]*?(?<!`)\1(?!`)/g
+
 function outsideInlineCode(text, fn) {
   let out = ''
   let last = 0
-  for (const match of text.matchAll(/(?<!`)(`+)(?!`)[^\n]*?(?<!`)\1(?!`)/g)) {
+  for (const match of text.matchAll(INLINE_CODE)) {
     out += fn(text.slice(last, match.index)) + match[0]
     last = match.index + match[0].length
   }
   return out + fn(text.slice(last))
+}
+
+// Zoals outsideInlineCode, maar `fn` ziet de hele tekst, met elk stuk inline
+// code vervangen door een merkteken: zo mag code ook binnen <Only>…</Only>.
+function withoutInlineCode(text, fn) {
+  const codes = []
+  const masked = text.replace(INLINE_CODE, code => `\u0000${codes.push(code) - 1}\u0000`)
+  return fn(masked).replace(/\u0000(\d+)\u0000/g, (_, i) => codes[i])
+}
+
+// Varianten van een vak (variants: in course.yml), bv. twee richtingen. Een
+// deck of slide met `only: iot` hoort enkel bij die variant; meer namen mag:
+// `only: iot snb`, `only: [iot, snb]`.
+export function variantList(value) {
+  const list = Array.isArray(value) ? value : String(value ?? '').split(/[\s,]+/)
+  return list.map(name => String(name).trim()).filter(Boolean)
+}
+
+// <Only iot> … </Only>: een stuk van een slide voor één variant (of meer:
+// <Only iot snb>). Als blok, met <Only …> en </Only> elk op een eigen regel
+// (een codeblok erin mag), of binnen een regel. De build laat het stuk weg of
+// houdt enkel de inhoud: de andere variant staat dus nergens, ook niet in de
+// PDF. `check` krijgt de namen en meldt een naam die geen variant is.
+const ONLY_OPEN = /^[ \t]*<Only((?:[ \t]+[\w-]+)+)[ \t]*>[ \t]*$/
+const ONLY_CLOSE = /^[ \t]*<\/Only>[ \t]*$/
+const ONLY_INLINE = /<Only((?:[ \t]+[\w-]+)+)[ \t]*>(.*?)<\/Only>/g
+
+export function variantBlocks(markdown, variant, check = names => names) {
+  const keeps = names => check(variantList(names)).includes(variant)
+  const out = []
+  let fence = null
+  let block = null
+  for (const line of String(markdown ?? '').split('\n')) {
+    if (!fence) {
+      const open = line.match(ONLY_OPEN)
+      if (open) {
+        if (block) throw new UserError('<Only> binnen een ander <Only>-blok kan niet.')
+        block = { keep: keeps(open[1]) }
+        continue
+      }
+      if (block && ONLY_CLOSE.test(line)) {
+        block = null
+        continue
+      }
+    }
+    const next = nextFence(line, fence)
+    const code = fence || next
+    fence = next
+    if (block && !block.keep) continue
+    out.push(code ? line : withoutInlineCode(line, text => text.replace(ONLY_INLINE, (_, names, inner) => keeps(names) ? inner : '')))
+  }
+  if (block) throw new UserError('Een <Only>-blok zonder </Only>.')
+  return out.join('\n')
+}
+
+// Meldingen zoals op GitHub: een blockquote die begint met [!NOTE], [!TIP],
+// [!IMPORTANT], [!WARNING] of [!CAUTION]. Groter dan een <Callout>, voor een
+// boodschap die opvalt (opmaak: .markdown-alert in styles/index.css). Zonder
+// eigen titel achter de [!…] krijgt de melding een Nederlandse titel; Slidev
+// zet er anders het Engelse woord.
+export const ALERT_TITLES = { NOTE: 'Opmerking', TIP: 'Tip', IMPORTANT: 'Belangrijk', WARNING: 'Opgelet', CAUTION: 'Gevaar' }
+const ALERT_LINE = /^([ \t]*>[ \t]*)\[!(note|tip|important|warning|caution)\][ \t]*$/gim
+
+export function alertTitles(markdown) {
+  return outsideCode(markdown, text => text.replace(ALERT_LINE, (_, quote, kind) => {
+    const type = kind.toUpperCase()
+    return `${quote}[!${type}] ${ALERT_TITLES[type]}`
+  }))
 }
 
 // <Manim name="paden" /> zonder steps: het aantal stappen komt uit de
@@ -403,7 +512,7 @@ export async function writeCourseIndex({ outFile, title, description, author, da
       ? `<ol>${deck.outline.map(part => `<li><a href="${href}${part.slide}/">${escapeHtml(part.title)}</a></li>`).join('')}</ol>`
       : ''
     const buttons = [
-      `<a class="button primary" href="${href}">Slides</a>`,
+      `<a class="button primary" href="${href}">${escapeHtml(deck.open || 'Slides')}</a>`,
       deck.hasPdf ? `<a class="button" href="${href}slides.pdf">PDF</a>` : '',
       deck.hasNotesPage ? `<a class="button" href="${href}notes.html">Cursusmateriaal</a>` : '',
     ].filter(Boolean).join('')
@@ -414,7 +523,7 @@ export async function writeCourseIndex({ outFile, title, description, author, da
     <h2><a href="${href}">${escapeHtml(deck.title)}</a></h2>
     ${deck.date ? `<p class="date">${escapeHtml(deck.date)}</p>` : ''}
     ${outline}
-    <div class="foot"><span class="count">${deck.slideCount} slides</span><span class="buttons">${buttons}</span></div>
+    <div class="foot"><span class="count">${escapeHtml(deck.count || `${deck.slideCount} slides`)}</span><span class="buttons">${buttons}</span></div>
   </div>
 </article>`
   }).join('\n')

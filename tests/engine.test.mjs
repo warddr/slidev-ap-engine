@@ -6,10 +6,11 @@ import { mkdtemp, mkdir, readFile, rm, writeFile } from 'node:fs/promises'
 import os from 'node:os'
 import path from 'node:path'
 import { after, describe, test } from 'node:test'
-import { blankLinesInComponents, checkOutDir, fillManimSteps, keyboardKeys, markdownImages, normalizeCodeLanguages, normalizeRelativeAssetPaths, normalizeRevealClasses, splitCodeFences, splitFrontmatter, UserError } from '../scripts/lib.mjs'
+import { alertTitles, blankLinesInComponents, checkOutDir, engineRoot, fillManimSteps, keyboardKeys, markdownImages, normalizeCodeLanguages, normalizeRelativeAssetPaths, normalizeRevealClasses, splitCodeFences, splitFrontmatter, UserError, variantBlocks, viteCacheDir } from '../scripts/lib.mjs'
 import { extractNotes, findDeckFiles, loadCourse, outlineOf, overviewOf, prepareDeckWorkdir, renderDeck, syncCourseFile, syncDeckFile } from '../scripts/course.mjs'
 import { convertHugoDeck } from '../scripts/migrate-hugo-to-slidev.mjs'
-import { splitTerminalLine } from '../theme/utils/terminal.mjs'
+import { codeShape, isShortCode, SHORT_CODE_LINES } from '../theme/utils/code.mjs'
+import { splitTerminalLine, terminalCommands } from '../theme/utils/terminal.mjs'
 
 const tmp = await mkdtemp(path.join(os.tmpdir(), 'ap-engine-test-'))
 after(() => rm(tmp, { recursive: true, force: true }))
@@ -123,7 +124,7 @@ describe('markdownImages', () => {
 
 describe('keyboardKeys', () => {
   test('++Ctrl+Z++ wordt toetsen', () => {
-    assert.equal(keyboardKeys('| ++Ctrl+X++ ++Ctrl+S++ | opslaan |'), '| <kbd>Ctrl</kbd>+<kbd>X</kbd> <kbd>Ctrl</kbd>+<kbd>S</kbd> | opslaan |')
+    assert.equal(keyboardKeys('| ++Ctrl+X++ ++Ctrl+S++ | opslaan |'), '| <span class="ap-keys"><kbd>Ctrl</kbd>+<kbd>X</kbd></span> <span class="ap-keys"><kbd>Ctrl</kbd>+<kbd>S</kbd></span> | opslaan |')
     assert.equal(keyboardKeys('druk ++Esc++, dan ++Page Up++ of ++↑++'), 'druk <kbd>Esc</kbd>, dan <kbd>Page Up</kbd> of <kbd>↑</kbd>')
     assert.equal(keyboardKeys('++<++'), '<kbd>&lt;</kbd>')
   })
@@ -132,7 +133,7 @@ describe('keyboardKeys', () => {
       assert.equal(keyboardKeys(md), md)
   })
   test('een losse backtick (een teken in een tabel) is geen code', () => {
-    assert.equal(keyboardKeys('| 6_ | ` | a |\n\ntyp ++Alt+X++, dan `x`'), '| 6_ | ` | a |\n\ntyp <kbd>Alt</kbd>+<kbd>X</kbd>, dan `x`')
+    assert.equal(keyboardKeys('| 6_ | ` | a |\n\ntyp ++Alt+X++, dan `x`'), '| 6_ | ` | a |\n\ntyp <span class="ap-keys"><kbd>Alt</kbd>+<kbd>X</kbd></span>, dan `x`')
   })
 })
 
@@ -172,6 +173,37 @@ describe('splitTerminalLine', () => {
   })
 })
 
+describe('alertTitles', () => {
+  test('een melding zonder titel krijgt een Nederlandse titel', () => {
+    assert.equal(alertTitles('> [!IMPORTANT]\n> Lees eerst.'), '> [!IMPORTANT] Belangrijk\n> Lees eerst.')
+    assert.equal(alertTitles('>[!warning]  \n> x'), '>[!WARNING] Opgelet\n> x')
+  })
+  test('een eigen titel, gewone blockquotes en code blijven', () => {
+    for (const md of ['> [!WARNING] Back-up!\n> x', '> [!NOTE] Noot', '> gewoon citaat', '```\n> [!TIP]\n```\n', 'tekst [!TIP]'])
+      assert.equal(alertTitles(md), md)
+  })
+})
+
+describe('codeShape', () => {
+  test('regels en de langste regel, tabs tellen voor twee', () => {
+    assert.deepEqual(codeShape('#!/bin/bash\necho Hello world!\n'), { lines: 2, width: 17 })
+    assert.deepEqual(codeShape('\tx\né'), { lines: 2, width: 3 })
+  })
+  test('kort tot en met SHORT_CODE_LINES regels', () => {
+    assert.equal(isShortCode('a\n'.repeat(SHORT_CODE_LINES)), true)
+    assert.equal(isShortCode('a\n'.repeat(SHORT_CODE_LINES + 1)), false)
+  })
+})
+
+describe('terminalCommands', () => {
+  test('enkel de commando\'s, zonder prompt en output', () => {
+    assert.equal(terminalCommands('jan@pc:~$ ls -l\ntotaal 0\n$ cd /tmp\njan@pc:/tmp$\nC:\\Users\\jan> ssh jan@server'), 'ls -l\ncd /tmp\nssh jan@server')
+  })
+  test('zonder prompt: alles', () => {
+    assert.equal(terminalCommands('sensoren/temperatuur 21.4\n'), 'sensoren/temperatuur 21.4\n')
+  })
+})
+
 describe('normalizeRevealClasses', () => {
   test('r-fit-text weg, r-stretch wordt ApImage, niet in code', () => {
     const found = new Set()
@@ -202,6 +234,85 @@ describe('blankLinesInComponents', () => {
       '<ApImage src="images/a.png" />\ntekst',
       '```html\n<Card>\n**vet**\n</Card>\n```',
     ]) assert.equal(blankLinesInComponents(md), md)
+  })
+})
+
+describe('variantBlocks', () => {
+  const both = ['iot', 'snb']
+  const check = (names) => { for (const n of names) if (!both.includes(n)) throw new UserError(`geen variant ${n}`); return names }
+  test('een blok: enkel de inhoud, of weg', () => {
+    const md = 'a\n<Only iot>\n\nsensor\n\n</Only>\n<Only snb>\nserver\n</Only>\nb'
+    assert.equal(variantBlocks(md, 'iot', check), 'a\n\nsensor\n\nb')
+    assert.equal(variantBlocks(md, 'snb', check), 'a\nserver\nb')
+  })
+  test('een codeblok in een blok, en <Only> in code blijft', () => {
+    const md = '<Only snb>\n```console\n$ systemctl status nginx\n</Only>\n```\n</Only>\n`<Only iot>x</Only>`'
+    assert.equal(variantBlocks(md, 'iot', check), '`<Only iot>x</Only>`')
+    assert.equal(variantBlocks(md, 'snb', check), '```console\n$ systemctl status nginx\n</Only>\n```\n`<Only iot>x</Only>`')
+  })
+  test('binnen een regel, ook voor twee varianten', () => {
+    const md = 'Voorbeeld: <Only iot>`mosquitto`</Only><Only snb>`nginx`</Only>, <Only iot snb>altijd</Only>.'
+    assert.equal(variantBlocks(md, 'iot', check), 'Voorbeeld: `mosquitto`, altijd.')
+    assert.equal(variantBlocks(md, 'snb', check), 'Voorbeeld: `nginx`, altijd.')
+  })
+  test('een tikfout, een blok in een blok en een blok zonder einde zijn een fout', () => {
+    assert.throws(() => variantBlocks('<Only ito>\nx\n</Only>', 'iot', check), /geen variant ito/)
+    assert.throws(() => variantBlocks('<Only iot>\n<Only snb>\n</Only>\n</Only>', 'iot', check), /binnen een ander/)
+    assert.throws(() => variantBlocks('<Only iot>\nx', 'iot', check), /zonder <\/Only>/)
+  })
+})
+
+describe('varianten', () => {
+  const files = {
+    'course.yml': 'title: Besturingssystemen\ndescription: Het vak\nvariants:\n  iot:\n    label: Graduaat IoT\n    description: Voor IoT\n  snb:\n    label: Graduaat SNB\n    title: OS voor SNB',
+    'slides/a/index.md': '# Services\n\n---\nonly: snb\n---\n\n# Logs\n\n---\n\n<Only iot>\n\nmosquitto\n\n</Only>\n<Only snb>\n\nnginx\n\n</Only>\n',
+    'slides/b/index.md': '---\nonly: iot\n---\n# MQTT',
+  }
+  test('elke variant haar decks, titel en slides', async () => {
+    const dir = await course(files)
+    const iot = await loadCourse(dir)
+    assert.equal(iot.variant, 'iot')
+    assert.equal(iot.title, 'Besturingssystemen (Graduaat IoT)')
+    assert.equal(iot.description, 'Voor IoT')
+    assert.equal(iot.courseDescription, 'Het vak')
+    assert.deepEqual(iot.decks.map(d => d.slug), ['a', 'b'])
+    const iotDeck = (await renderDeck({ config: iot, deck: iot.decks[0], base: '/a/', pdf: false })).markdown
+    assert.match(iotDeck, /mosquitto/)
+    assert.doesNotMatch(iotDeck, /nginx|Logs|only:/)
+
+    const snb = await loadCourse(dir, { variant: 'snb' })
+    assert.equal(snb.title, 'OS voor SNB')
+    assert.deepEqual(snb.decks.map(d => d.slug), ['a'])
+    const snbDeck = (await renderDeck({ config: snb, deck: snb.decks[0], base: '/a/', pdf: false })).markdown
+    assert.match(snbDeck, /# Logs[\s\S]*nginx/)
+    assert.doesNotMatch(snbDeck, /mosquitto/)
+  })
+  test('een onbekende variant of only: zonder varianten is een fout', async () => {
+    await assert.rejects(loadCourse(await course(files), { variant: 'abc' }), /Geen variant abc/)
+    await assert.rejects(loadCourse(await course({ 'slides/a/index.md': '---\nonly: iot\n---\n# A' })), /werkt enkel als course.yml varianten heeft/)
+  })
+  test('valt de eerste slide weg, dan geen lege eerste slide', async () => {
+    const dir = await course({ ...files, 'course.yml': files['course.yml'] + '\ntitlePage: false', 'slides/a/index.md': '---\ntitle: Les\n---\n\n---\nonly: snb\n---\n\n# Logs\n\n---\n\n# Services\n' })
+    const iot = await loadCourse(dir)
+    const { markdown, slideCount } = await renderDeck({ config: iot, deck: iot.decks[0], base: '/a/', pdf: false })
+    assert.equal(slideCount, 1)
+    assert.match(markdown, /# Services/)
+    assert.doesNotMatch(markdown, /Logs/)
+  })
+  test('numbering: Les nummert de lessen per variant', async () => {
+    const dir = await course({
+      'course.yml': 'title: OS\nnumbering: Les\nvariants:\n  iot:\n    label: IoT\n  snb:\n    label: SNB',
+      'slides/data/index.md': '---\ntitle: Talstelsels\norder: 1\nonly: snb\n---\n# A',
+      'slides/hardware/index.md': '---\ntitle: "Les 2: Hardware"\norder: 2\n---\n# B',
+      'slides/arm/index.md': '---\ntitle: ARM\norder: 2.5\nonly: iot\n---\n# C',
+      'slides/extra/index.md': '---\ntitle: Bash\norder: 9\nlabel: Extra\n---\n# D',
+    })
+    const iot = await loadCourse(dir)
+    assert.deepEqual(iot.decks.map(d => d.title), ['Les 1: Hardware', 'Les 2: ARM', 'Bash'])
+    const snb = await loadCourse(dir, { variant: 'snb' })
+    assert.deepEqual(snb.decks.map(d => d.title), ['Les 1: Talstelsels', 'Les 2: Hardware', 'Bash'])
+    const { markdown } = await renderDeck({ config: iot, deck: iot.decks[0], base: '/h/', pdf: false })
+    assert.match(markdown, /^title: "Les 1: Hardware"$/m)
   })
 })
 
@@ -270,6 +381,14 @@ describe('renderDeck', () => {
     const config = await loadCourse(dir)
     const { markdown } = await renderDeck({ config, deck: config.decks[0], base: '/a/', pdf: false })
     assert.match(markdown, /layout: cover/)
+  })
+  test('tekst is selecteerbaar, tenzij het vak het uitzet', async () => {
+    const aan = await course({ 'course.yml': 'title: Vak', 'slides/a/index.md': '# A' })
+    const config = await loadCourse(aan)
+    assert.match((await renderDeck({ config, deck: config.decks[0], base: '/a/', pdf: false })).markdown, /selectable: true/)
+    const uit = await course({ 'course.yml': 'title: Vak\nheadmatter:\n  selectable: false', 'slides/a/index.md': '# A' })
+    const config2 = await loadCourse(uit)
+    assert.match((await renderDeck({ config: config2, deck: config2.decks[0], base: '/a/', pdf: false })).markdown, /selectable: false/)
   })
   test('zonder titelblad geen lege eerste slide', async () => {
     const dir = await course({
@@ -387,6 +506,15 @@ describe('checkOutDir', () => {
     const build = await course({ '.nojekyll': '' })
     await checkOutDir(build, dir)
     await checkOutDir(path.join(dir, 'dist'), dir)
+  })
+})
+
+describe('viteCacheDir', () => {
+  test('een eigen cache per werkmap, buiten die map (die wordt leeggemaakt)', () => {
+    const work = path.join(engineRoot, '.slidev-work', 'vak', 'iot', 'les01')
+    assert.equal(viteCacheDir(work), path.join(engineRoot, '.slidev-work', '.vite', 'vak', 'iot', 'les01'))
+    const elders = path.join(path.parse(engineRoot).root, 'elders', 'les01')
+    assert.equal(viteCacheDir(elders), path.join(elders, 'node_modules', '.vite'))
   })
 })
 
