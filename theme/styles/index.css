@@ -26,7 +26,7 @@
   /* meegeleverd (fonts.css): TeX Gyre Adventor is een vrije Century Gothic */
   --ap-main-font: "TeX Gyre Adventor", "Century Gothic", Helvetica, sans-serif;
   --ap-heading-font: "Source Sans Pro", Helvetica, sans-serif;
-  --ap-code-font: monospace;
+  --ap-code-font: "DejaVu Sans Mono", monospace;
   /* donkerder dan het blauw van reveal.js (#42affa, 2,4:1): leesbaar op wit (5,3:1) */
   --ap-link-color: #0b6fb8;
   --ap-block-margin: 20px;

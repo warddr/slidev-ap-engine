@@ -8,8 +8,13 @@
 Een scène staat in <vak>/manim/<deck>/<naam>.py, met precies één class …(ApScene)
 of …(ApThreeDScene). <deck> is de naam van de deckmap (slides/<deck>/index.md) of
 van het deckbestand (slides/<deck>.md). Naast het deck komen in media/:
-<naam>.mp4 (de video), <naam>.json (waar elke stap eindigt) en <naam>.png (het
-laatste beeld, voor de PDF). Commit die drie: de build van het vak rendert niets.
+<naam>.mp4 (de video), <naam>.json (waar elke stap eindigt), <naam>.png (het
+laatste beeld) en <naam>.step-1.png, -2, … (het einde van elke stap ervoor: de
+PDF krijgt een pagina per stap). Commit ze allemaal: de build van het vak rendert niets.
+
+    npm run manim -- <vak>/manim/<deck>/<naam>.py --frames-only
+
+maakt enkel de stapbeelden opnieuw, uit de video en .json die er al staan.
 Op het einde toont het script de regel voor de slide: <Manim name="…" />.
 Eén render tegelijk (slot op manim/.media/render.lock; niet op Windows).
 """
@@ -37,6 +42,24 @@ QUALITY = {
     "high": ("2560,1440", 60),
 }
 DECK_ENTRY_NAMES = ("index", "_index", "readme", "slides")  # zoals FOLDER_ENTRY_NAMES in scripts/course.mjs
+FORMAT = 1  # versie van <naam>.json; de engine leest "steps" en "stops"
+STEP_WIDTH = 1280  # stapbeelden voor de PDF: scherp genoeg, de helft van de bytes van 1920
+
+
+def step_frames(mp4: Path, stops: list[float], name: str) -> int:
+    """Het einde van elke stap behalve de laatste (die is <naam>.png) als <naam>.step-<k>.png.
+
+    step() wacht even vóór de stop, dus 0,1 s ervoor staat het beeld stil."""
+    for old in mp4.parent.glob(f"{name}.step-*.png"):
+        old.unlink()
+    for k in range(1, len(stops) - 1):
+        out = mp4.parent / f"{name}.step-{k}.png"
+        t = max(stops[k - 1], stops[k] - 0.1)
+        subprocess.run(["ffmpeg", "-loglevel", "error", "-y", "-ss", f"{t:.3f}", "-i", str(mp4), "-frames:v", "1",
+                        "-vf", f"scale='min({STEP_WIDTH},iw)':-2", str(out)], check=True)
+        if not out.exists():
+            sys.exit(f"geen stapbeeld {k} gemaakt voor {mp4}")
+    return max(0, len(stops) - 2)
 
 
 def scene_name(file: Path) -> str:
@@ -75,6 +98,11 @@ def main():
     ap.add_argument("--quality", choices=QUALITY, default="normal", help="draft 480p15 · normal 1080p30 · high 1440p60")
     ap.add_argument("--deck", action="append", default=[], help="ook naar dit deck van hetzelfde vak (mag meermaals)")
     ap.add_argument("--open", action="store_true", help="open de video na het renderen")
+    ap.add_argument("--frames-only", action="store_true",
+                    help="niet renderen: enkel de stapbeelden voor de PDF opnieuw maken uit de video die er al staat")
+    # scripts/manim.mjs geeft de vingerafdruk van de scène mee (manimHash in scripts/lib.mjs)
+    ap.add_argument("--hash", help=argparse.SUPPRESS)
+    ap.add_argument("--engine-hash", help=argparse.SUPPRESS)
     a = ap.parse_args()
 
     if not shutil.which("ffmpeg"):
@@ -91,6 +119,18 @@ def main():
     scene = scene_name(file)
     decks = list(dict.fromkeys([file.parent.name, *a.deck]))
     targets = [deck_folder(course, d) / "media" for d in decks]
+
+    if a.frames_only:
+        for target in targets:
+            mp4, meta = target / f"{name}.mp4", target / f"{name}.json"
+            if not mp4.exists() or not meta.exists():
+                sys.exit(f"{mp4.relative_to(course.parent)} of {meta.name} ontbreekt: render eerst zonder --frames-only")
+            info = json.loads(meta.read_text(encoding="utf-8"))
+            frames = step_frames(mp4, info.get("stops", [0.0]), name)
+            meta.write_text(json.dumps({"format": FORMAT, **{k: v for k, v in info.items() if k != "format"}}, indent=2),
+                            encoding="utf-8")
+            print(f"✓ {mp4.relative_to(course.parent)}: {frames} stapbeelden")
+        return
 
     MEDIA.mkdir(exist_ok=True)
     resolution, fps = QUALITY[a.quality]
@@ -136,8 +176,11 @@ def main():
                         str(png)], check=True)
         if not png.exists():
             sys.exit(f"geen eindbeeld gemaakt voor {mp4}")
-        (target / f"{name}.json").write_text(json.dumps({**info, "scene": scene, "source": str(file.relative_to(course))},
-                                                        indent=2), encoding="utf-8")
+        step_frames(mp4, info["stops"], name)
+        meta = {"format": FORMAT, **info, "scene": scene, "source": file.relative_to(course).as_posix()}
+        if a.hash:
+            meta.update(hash=a.hash, engineHash=a.engine_hash)
+        (target / f"{name}.json").write_text(json.dumps(meta, indent=2), encoding="utf-8")
         print(f"✓ {mp4.relative_to(course.parent)}  ({info['steps']} stappen, {info.get('duration', 0):.1f} s, "
               f"{mp4.stat().st_size / 1e6:.1f} MB)")
 

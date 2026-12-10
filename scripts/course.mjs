@@ -1,5 +1,6 @@
 // Shared by build-course.mjs and preview-course.mjs: finding the decks of a
 // course repo and turning one deck into the Markdown file Slidev builds.
+import { createHash } from 'node:crypto'
 import { existsSync, readFileSync, statSync } from 'node:fs'
 import fs from 'node:fs/promises'
 import path from 'node:path'
@@ -10,21 +11,21 @@ import { parseSync } from '@slidev/parser'
 import {
   md,
   engineRoot,
+  checkEngineVersion,
   copyIfExists,
   readTextIfExists,
   slugify,
   splitFrontmatter,
   normalizeRelativeAssetPaths,
   normalizeCodeLanguages,
-  normalizeRevealClasses,
   blankLinesInComponents,
   markdownImages,
   keyboardKeys,
   alertTitles,
+  expandManimForPdf,
   fillManimSteps,
   injectFrontmatter,
   nextFence,
-  outsideCode,
   collapseBlankLines,
   variantList,
   variantBlocks,
@@ -34,7 +35,7 @@ import {
 import { inOutline } from '../theme/utils/outline.mjs'
 
 // Front matter keys that only steer the engine; they never reach Slidev.
-const BUILD_KEYS = ['slug', 'order', 'notesMode', 'notes_mode', 'titlePage', 'title_page', 'publish', 'draft', 'image', 'label', 'only']
+const BUILD_KEYS = ['slug', 'order', 'notesMode', 'titlePage', 'draft', 'image', 'label', 'only']
 
 // A deck in slides/<naam>/index.md takes its slug from the folder. In order of
 // preference: one folder has one deck, other .md files there are just files.
@@ -42,23 +43,31 @@ const FOLDER_ENTRY_NAMES = ['index', '_index', 'slides', 'readme']
 
 const NOTES_MODES = ['external', 'presenter', 'inline']
 
+// De map van een vak in .slidev-work: de naam van het vak plus een stukje
+// hash van zijn pad, zodat twee vakken met dezelfde naam niet botsen.
+export function courseWorkName(config) {
+  const hash = createHash('sha1').update(path.resolve(config.courseDir)).digest('hex').slice(0, 6)
+  return `${slugify(config.courseTitle || path.basename(config.courseDir))}-${hash}`
+}
+
 // Mappen van de vakrepo die voor elk deck meegaan (Slidev leest ze naast het deck).
 export const COURSE_DIRS = ['public', 'components', 'snippets', 'layouts', 'styles', 'setup']
 
-// includeDrafts: ook decks met `draft: true` / `publish: false` (voor de preview).
+// includeDrafts: ook decks met `draft: true` (voor de preview).
 // variant: welke variant (zie variantsOf); standaard de eerste.
 export async function loadCourse(courseDir, { includeDrafts = false, variant } = {}) {
   if (!existsSync(courseDir) || !statSync(courseDir).isDirectory())
     throw new UserError(`De vakrepo ${courseDir} bestaat niet. Geef het pad met --course.`)
   const raw = await readTextIfExists(path.join(courseDir, 'course.yml'))
   const course = raw ? yamlObject(raw, 'course.yml') : {}
+  checkEngineVersion(course.engine)
   const variants = variantsOf(course)
   const chosen = variant ? variants.find(v => v.name === variant) : variants[0]
   if (variant && !chosen)
     throw new UserError(variants.length ? `Geen variant ${variant}. Varianten van dit vak: ${variants.map(v => v.name).join(', ')}` : `Dit vak heeft geen varianten (variants: in course.yml), dus ook geen ${variant}.`)
   const parsed = withVariant(course, chosen)
   const checkOnly = onlyChecker(variants)
-  if (parsed.notesMode || parsed.notes_mode) normalizeNotesMode(parsed.notesMode || parsed.notes_mode, 'course.yml')
+  if (parsed.notesMode) normalizeNotesMode(parsed.notesMode, 'course.yml')
 
   // course.yml is optional. Prefer metadata in each slide deck's Markdown front matter.
   // When no decks are listed in course.yml, every deck under slides/ is found.
@@ -72,14 +81,14 @@ export async function loadCourse(courseDir, { includeDrafts = false, variant } =
   const normalized = []
   let skippedDrafts = 0
   for (const [index, deck] of decks.entries()) {
-    const file = deck.file || deck.path
+    const file = deck.file
     if (!file) throw new UserError('course.yml: elk deck onder decks: heeft een file: nodig (bv. file: slides/les01/index.md).')
     const absolute = path.resolve(courseDir, file)
     if (!existsSync(absolute)) throw new UserError(`course.yml noemt ${file}, maar dat bestand bestaat niet.`)
     const { frontmatter, body } = splitFrontmatter(await fs.readFile(absolute, 'utf8'))
     const fm = yamlObject(frontmatter, file)
 
-    const draft = fm.publish === false || fm.draft === true || deck.publish === false || deck.draft === true
+    const draft = fm.draft === true || deck.draft === true
     if (draft && !includeDrafts) {
       skippedDrafts++
       continue
@@ -89,9 +98,9 @@ export async function loadCourse(courseDir, { includeDrafts = false, variant } =
 
     const name = path.basename(file, '.md')
     const defaultSlug = isFolderEntry(file) ? path.basename(path.dirname(absolute)) : name
-    const notesMode = deck.notesMode || deck.notes_mode || fm.notesMode || fm.notes_mode
+    const notesMode = deck.notesMode || fm.notesMode
     if (notesMode) normalizeNotesMode(notesMode, file)
-    const ownDate = deck.date || deck.apDate || fm.apDate || fm.date || ''
+    const ownDate = deck.date || fm.date || ''
 
     normalized.push({
       ...deck,
@@ -99,15 +108,15 @@ export async function loadCourse(courseDir, { includeDrafts = false, variant } =
       absolute,
       draft,
       frontmatterObject: fm,
-      title: deck.title || fm.title || firstHeading(body) || defaultSlug,
-      course: deck.course || fm.course || fm.subject || parsed.course || parsed.title || '',
+      title: String(deck.title || fm.title || firstHeading(body) || defaultSlug),
+      course: deck.course || fm.course || parsed.course || parsed.title || '',
       slug: slugify(deck.slug || fm.slug || defaultSlug),
       order: numberOrDefault(deck.order ?? fm.order, index),
       author: deck.author || fm.author || parsed.author || '',
       date: ownDate || parsed.date || '',
       ownDate,
       notesMode,
-      titlePage: deck.titlePage ?? deck.title_page ?? fm.titlePage ?? fm.title_page,
+      titlePage: deck.titlePage ?? fm.titlePage,
     })
   }
 
@@ -141,8 +150,8 @@ export async function loadCourse(courseDir, { includeDrafts = false, variant } =
     description: parsed.description || '',
     date,
     author,
-    notesMode: parsed.notesMode || parsed.notes_mode || 'external',
-    titlePage: parsed.titlePage ?? parsed.title_page ?? true,
+    notesMode: parsed.notesMode || 'external',
+    titlePage: parsed.titlePage ?? true,
     // Extra Slidev headmatter for every deck of this course (aspectRatio, aiLabel, ...).
     headmatter: parsed.headmatter && typeof parsed.headmatter === 'object' ? parsed.headmatter : {},
     decks: normalized,
@@ -327,7 +336,8 @@ function isDeckFolder(dir) {
 export async function renderDeck({ config, deck, base, siteBase = base, notesMode: notesModeOverride, pdf = true }) {
   const notesMode = normalizeNotesMode(notesModeOverride || deck.notesMode || config.notesMode)
   const { body: source } = splitFrontmatter(await fs.readFile(deck.absolute, 'utf8'))
-  const body = keepVariant(await inlineImports(source, deck.absolute), config, deck.absolute)
+  const keeps = (only, where) => config.checkOnly(variantList(only), where).includes(config.variant)
+  const body = keepVariant(await inlineImports(source, deck.absolute, [deck.absolute], keeps), config, deck.absolute)
   const extracted = extractNotes(body)
   let content = extracted.text
 
@@ -356,33 +366,55 @@ export async function renderDeck({ config, deck, base, siteBase = base, notesMod
   }
 
   const hasNotesPage = notesMode !== 'presenter' && extracted.notes.length > 0
-  const headmatter = buildHeadmatter(config, deck, {
+  const headmatterFor = exportPdf => buildHeadmatter(config, deck, {
     addTitlePage,
     firstSlide,
     pdfUrl: pdf ? `${base}slides.pdf` : '',
+    exportPdf,
     notesUrl: hasNotesPage ? `${base}notes.html` : '',
     faviconUrl: `${siteBase}ap-theme/ap-logo-color.png`,
   })
 
   const unknownLanguages = new Set()
-  const revealClasses = new Set()
   const deckDir = path.dirname(deck.absolute)
-  let markdown = normalizeRevealClasses(content, revealClasses)
-  markdown = markdownImages(markdown)
+  let markdown = markdownImages(content, firstSlide.layout)
   markdown = blankLinesInComponents(markdown)
   markdown = keyboardKeys(markdown)
   markdown = alertTitles(markdown)
   markdown = fillManimSteps(markdown, name => manimSteps(deckDir, name))
   markdown = normalizeRelativeAssetPaths(markdown)
   markdown = normalizeCodeLanguages(markdown, unknownLanguages)
-  markdown = injectFrontmatter(markdown, headmatter)
-  if (revealClasses.size)
-    console.warn(`[engine] ${deck.slug}: reveal.js-klassen ${[...revealClasses].join(' ')} omgezet (titel past vanzelf, afbeelding wordt <ApImage>); mogen weg uit de Markdown`)
+  // De PDF: elke stap van een animatie een pagina. Is dat anders dan de
+  // website, dan bouwt build-course de PDF apart (pdfMarkdown).
+  const missingFrames = new Set()
+  const pdfBody = pdf ? expandManimForPdf(markdown, name => manimFrames(deckDir, name), missingFrames) : markdown
+  const separatePdf = pdfBody !== markdown
+  const notes = extracted.notes.map(keyboardKeys)
+  const pdfPlaced = separatePdf ? placeNotes(injectFrontmatter(pdfBody, headmatterFor(true)), notes, notesMode) : null
+  markdown = injectFrontmatter(markdown, headmatterFor(pdf && !separatePdf))
+  if (missingFrames.size)
+    console.warn(`[engine] ${deck.slug}: animatie ${[...missingFrames].join(', ')} heeft geen stapbeelden, de PDF toont enkel het eindbeeld. Maak ze met: npm run manim -- manim/${deck.slug}/<naam>.py --frames-only`)
   if (unknownLanguages.size)
     console.warn(`[engine] ${deck.slug}: codeblok in een taal die Shiki niet kent (${[...unknownLanguages].join(', ')}), getoond als gewone tekst`)
-  const placed = placeNotes(markdown, extracted.notes.map(keyboardKeys), notesMode)
+  const placed = placeNotes(markdown, notes, notesMode)
   const outline = outlineOf(placed.markdown, [deck.course, deck.title])
-  return { ...placed, outline, notesMode, hasNotesPage }
+  return {
+    ...placed,
+    outline,
+    notesMode,
+    hasNotesPage,
+    // Enkel als de PDF andere slides heeft dan de website; anders exporteert
+    // de build van de website zelf de PDF.
+    pdfMarkdown: pdfPlaced?.markdown,
+    pdfPages: pdf ? (pdfPlaced ?? placed).slideCount : 0,
+  }
+}
+
+// Hoeveel stapbeelden een animatie heeft (media/<name>.step-1.png, -2, …).
+function manimFrames(deckDir, name) {
+  let k = 0
+  while (existsSync(path.join(deckDir, 'media', `${name}.step-${k + 1}.png`))) k++
+  return k
 }
 
 // Het aantal stappen van een gerenderde manim-animatie (media/<name>.json),
@@ -402,15 +434,27 @@ function manimSteps(deckDir, name) {
 // componenten ook in die bestanden werken. De andere velden van de slide
 // (layout: …) gaan naar de eerste binnengehaalde slide; wat er onder de front
 // matter staat, telt niet (ook zo in Slidev). Paden vanuit het bestand zelf.
-export async function inlineImports(markdown, file, chain = [file]) {
+// keeps(only, where): hoort een src-slide met only: bij deze variant? Dan
+// geldt only: voor alle slides uit dat bestand (niet enkel de eerste).
+export async function inlineImports(markdown, file, chain = [file], keeps) {
   if (!/^src\s*:/m.test(markdown)) return markdown
   const text = markdown.replace(/^\s*\n/, '')
   const lines = text.split('\n')
   const imports = parseSync(text, file).slides.filter(slide => slide.frontmatter?.src)
+  let removedFirst = false
   for (const slide of imports.reverse()) {
     const { src, ...rest } = slide.frontmatter
     const name = String(src)
     const where = `${path.basename(file)}, src: ${name}`
+    if (keeps && rest.only !== undefined) {
+      const keep = keeps(rest.only, where)
+      delete rest.only
+      if (!keep) {
+        lines.splice(slide.start, slide.end - slide.start)
+        removedFirst ||= slide.start === 0
+        continue
+      }
+    }
     if (name.includes('#'))
       throw new UserError(`${where}: een deel van een bestand (#…) kan niet; zet die slides in een eigen bestand.`)
     const absolute = path.resolve(path.dirname(file), name.replace(/^\//, ''))
@@ -420,7 +464,7 @@ export async function inlineImports(markdown, file, chain = [file]) {
       throw new UserError(`${where}: haalt zichzelf binnen (${[...chain, absolute].map(f => path.basename(f)).join(' → ')}).`)
 
     const imported = (await fs.readFile(absolute, 'utf8')).replace(/^﻿/, '').replace(/\r\n?/g, '\n')
-    const { frontmatter, body } = splitFrontmatter(await inlineImports(imported, absolute, [...chain, absolute]))
+    const { frontmatter, body } = splitFrontmatter(await inlineImports(imported, absolute, [...chain, absolute], keeps))
     const own = frontmatter ? yamlObject(frontmatter, path.relative(path.dirname(file), absolute)) : {}
     const merged = { ...own, ...rest }
     // Een gewone slide begint met --- en een lege regel; de eerste slide van
@@ -428,7 +472,8 @@ export async function inlineImports(markdown, file, chain = [file]) {
     const head = Object.keys(merged).length ? `---\n${YAML.stringify(merged).trim()}\n---\n\n` : slide.start ? '---\n\n' : ''
     lines.splice(slide.start, slide.end - slide.start, ...`${head}${body.trim()}\n`.split('\n'))
   }
-  return lines.join('\n')
+  // Viel de eerste slide weg, dan geen --- zonder front matter vooraan.
+  return removedFirst ? lines.join('\n').replace(/^\s*---[ \t]*\n(?=[ \t]*\n)/, '') : lines.join('\n')
 }
 
 // De onderdelen van een deck voor de vakpagina: de tussentitels (layout:
@@ -472,9 +517,10 @@ function plainText(text) {
 // een eigen datum (niet die van het vak) en een foto (`image:`, naast het deck).
 export function overviewOf(deck) {
   const fm = deck.frontmatterObject || {}
-  let label = deck.label ?? fm.label
+  let label = deck.label ?? fm.label ?? deck.numberLabel
   let title = deck.title
-  if (label === undefined) {
+  if (deck.numberLabel && label === deck.numberLabel) title = title.slice(label.length).replace(/^\s*:\s*/, '')
+  else if (label === undefined) {
     const dash = title.match(/^(.{1,25}?)\s+[—–]\s+(.+)$/)
     const numbered = title.match(/^((?:les|hoofdstuk|week|labo|deel|module|sessie|dag|h)\s*\d+\w*)\s*[:—–-]\s+(.+)$/i)
     const split = numbered || (dash && dash[1].split(/\s+/).length <= 3 ? dash : null)
@@ -523,7 +569,7 @@ export function extractNotes(markdown) {
   let note = null
   for (const line of String(markdown || '').split('\n')) {
     fence = nextFence(line, fence)
-    if (!fence && note === null && /^:::\s*(?:notes?|course-note)\s*$/.test(line)) {
+    if (!fence && note === null && /^:::\s*notes\s*$/.test(line)) {
       note = []
       continue
     }
@@ -536,10 +582,7 @@ export function extractNotes(markdown) {
     else out.push(line)
   }
   if (note !== null) out.push(':::notes', ...note) // niet afgesloten: laten staan zoals het was
-  // {{% note %}} … {{% /note %}} uit de Hugo-decks, buiten codeblokken.
-  const text = outsideCode(out.join('\n'), part => part
-    .replace(/\{\{%\s*note\s*%\}\}([\s\S]*?)\{\{%\s*\/note\s*%\}\}/g, (_, inner) => `\n${placeholder(inner)}\n`))
-  return { text, notes }
+  return { text: out.join('\n'), notes }
 }
 
 function placeNotes(markdown, notes, notesMode) {
@@ -591,7 +634,10 @@ function renderNoteHtml(noteMarkdown) {
   return `<div class="ap-course-note">\n<div class="ap-course-note__title">Cursusmateriaal</div>\n<div class="ap-course-note__body">\n${html}\n</div>\n</div>`
 }
 
-function buildHeadmatter(config, deck, { addTitlePage, firstSlide = {}, pdfUrl, notesUrl, faviconUrl }) {
+// exportPdf: `slidev build` exporteert zelf de PDF (download: true) naar
+// <out>/slides.pdf, vanaf de gebouwde site. Anders is download de URL van de
+// PDF: de knop in Slidev wijst ernaar, maar de build exporteert niets.
+function buildHeadmatter(config, deck, { addTitlePage, firstSlide = {}, pdfUrl, exportPdf = false, notesUrl, faviconUrl }) {
   const base = {
     theme: 'slidev-theme-ap',
     title: deck.title,
@@ -626,6 +672,10 @@ function buildHeadmatter(config, deck, { addTitlePage, firstSlide = {}, pdfUrl, 
   // Adding a separate `--- layout: cover ---` block before the first slide
   // creates an empty slide in Slidev's build/PDF output.
   if (addTitlePage) merged.layout = 'cover'
+  if (pdfUrl) {
+    merged.download = exportPdf ? true : pdfUrl
+    merged.exportFilename = 'slides'
+  }
 
   return YAML.stringify(merged).trim()
 }
@@ -682,7 +732,10 @@ export function numberDecks(decks, numbering) {
   let number = 0
   for (const deck of decks) {
     if (deck.draft || (deck.label ?? deck.frontmatterObject?.label) !== undefined) continue
-    deck.title = `${word} ${++number}: ${deck.title.replace(existing, '')}`
+    // Voor de vakpagina: "Les 2" als label boven "ARM", ook bij een woord
+    // dat overviewOf niet kent (numbering: Thema).
+    deck.numberLabel = `${word} ${++number}`
+    deck.title = `${deck.numberLabel}: ${deck.title.replace(existing, '')}`
   }
 }
 

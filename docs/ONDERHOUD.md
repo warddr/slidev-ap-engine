@@ -24,16 +24,27 @@ tests/                  # npm test (node --test)
 
 Hoe een build verloopt: `loadCourse` leest `course.yml` en de front matter
 van elk deck; per deck kopieert `prepareDeckWorkdir` de deckmap (en
-`public/`, `components/`, … van het vak) naar `.slidev-work/<vak>/<deck>/`
-(met varianten: `.slidev-work/<vak>/<variant>/<deck>/`);
+`public/`, `components/`, … van het vak) naar `.slidev-work/<vak>-<hash>/<deck>/`
+(met varianten: `.slidev-work/<vak>-<hash>/<variant>/<deck>/`; de hash komt uit het pad van het vak, zodat twee vakken met dezelfde naam niet botsen);
 `renderDeck` voegt het titelblad en de headmatter toe en verwerkt de notities;
-dan `slidev build` en `slidev export` (PDF). `.slidev-work/` mag altijd weg.
+dan `slidev build`. `.slidev-work/` mag altijd weg.
+
+De PDF komt uit `slidev build` zelf (`download: true`, `exportFilename:
+slides`): Slidev serveert de gebouwde site op poort 12445 en exporteert met
+Playwright. Geen dev-server dus (die gaf soms een witte PDF: de pagina was
+nog niet klaar als het netwerk even stil viel). Daarna controleert
+`pdfProblem` in `build-course.mjs` met pdf-lib het aantal pagina's en of op
+elke pagina iets staat; zo niet, nog eens (3 pogingen).
+
+Heeft de PDF andere slides dan de website (een animatie van meer stappen
+wordt een pagina per stap: `expandManimForPdf` in `lib.mjs`, `printStep` in
+`Manim.vue`), dan geeft `renderDeck` ook `pdfMarkdown`: build-course bouwt
+die apart (`pdf-export.md` in de werkmap) en houdt enkel de PDF. Een deck
+zonder zulke animatie wordt één keer gebouwd.
 
 Elk deck heeft een eigen Vite-cache in `.slidev-work/.vite/` (een
-`vite.config.mjs` in de werkmap). Eén gedeelde cache was ongeldig zodra een
-ander deck startte, en een export met een koude cache gaf soms een witte PDF.
-Is de cache van een deck leeg, dan vult `warmViteCache` die eerst met de
-dev-server van Slidev; de export start dan warm.
+`vite.config.mjs` in de werkmap): één gedeelde cache was ongeldig zodra een
+ander deck startte, en elke preview begon dan koud.
 
 Componenten in `theme/components/` zijn in elk deck beschikbaar; wat enkel
 de lay-outs gebruiken, staat in `theme/internal/`. Een lay-out moet
@@ -84,8 +95,54 @@ unocss/unocss#5373). Die regel mag weg zodra dat opgelost is.
 
 ## Manim
 
-`manim/requirements.txt` pint manim (0.19.0). `render.py` rendert in
+`manim/requirements.txt` zegt wat er nodig is (manim 0.19.0, Pillow < 11.3);
+`manim/requirements.lock` legt alle versies vast (`uv pip freeze`), en
+`manim/.python-version` Python 3.12: zo rendert elke machine hetzelfde.
+`render.py` rendert in
 `manim/.media/` (cache, mag weg) en kopieert het resultaat naar
 `<vak>/slides/<deck>/media/`. `ap_manim.py` leest de kleuren uit
 `theme/styles/index.css` en de letters uit `theme/fonts/`: wijzig die daar,
 niet in Python.
+
+`<naam>.json` heeft `"format": 1`; de engine leest er `steps` en `stops` uit.
+Verandert dat formaat, verhoog dan `FORMAT` in `render.py` en laat de engine
+beide versies lezen: oude animaties blijven in de vakrepo's staan. De
+stapbeelden (`<naam>.step-<k>.png`, 1280 px breed) haalt `step_frames` met
+ffmpeg uit de video, 0,1 s vóór elke stop (`step()` wacht daar even).
+
+## Een nieuwe versie uitbrengen
+
+Vakrepo's gebruiken `@v1` (de workflow en, via `engine-ref`, de engine).
+
+1. Op `main`: `npm test` groen, ook de golden tests (`tests/golden/`). Een
+   bedoelde wijziging aan de Markdown die de engine maakt:
+   `UPDATE_GOLDEN=1 npm test`, en bekijk `git diff tests/golden`.
+2. Vergelijk op een echt vak wat de engine ervan maakt, oud tegen nieuw:
+   `npm run render:course -- --course ../besturingssystemen --out /tmp/oud`
+   op `v1`, hetzelfde op `main` naar `/tmp/nieuw`, en `diff -r`. Bouw het vak
+   daarna met PDF's (`--strict`) en kijk de veranderde slides na.
+3. Zet de wijzigingen in `CHANGELOG.md` onder een versienummer, en dat
+   nummer in `package.json` en `theme/package.json`.
+4. Tag en verschuif v1:
+   `git tag v1.2.0 && git tag -f v1 && git push origin v1.2.0 && git push -f origin v1`.
+
+Iets wat een bestaand deck anders of niet meer bouwt (een sleutel weg, een
+andere betekenis), gaat niet in een 1.x: eerst een semester een waarschuwing,
+dan v2 met een eigen tag en `engine: 2` in de vakken die mee willen.
+
+## Slidev bijwerken
+
+De engine leunt op een paar dingen van Slidev die niet in de documentatie
+staan. Kijk ze na bij een nieuwe versie:
+
+- `slidev build` exporteert met `download: true` de PDF zelf, op poort 12445
+  (`build-*.mjs` in `@slidev/cli/dist`).
+- `parseSync` geeft per slide `start`, `contentStart`, `end` en `index`
+  (gebruikt in `course.mjs`, `lib.mjs` en `lint.mjs`).
+- Slidev leest `vite.config.*` uit elke root (thema, werkmap).
+- `useSlideContext()` geeft `$frontmatter`, `$slidev.configs`, `$page`,
+  `$renderContext`, `$clicksContext`.
+- De sleutels die `lint.mjs` kent (`SLIDEV_HEADMATTER`, `SLIDEV_SLIDE`):
+  vergelijk met `Headmatter` en `Frontmatter` in `@slidev/types`.
+- De UnoCSS-instellingen van Slidev (`@slidev/client/uno.config.ts`), voor
+  de controle van klassen.

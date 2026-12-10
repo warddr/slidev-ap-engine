@@ -1,4 +1,5 @@
 {
+  "format": 1,
   "stops": [
     0.0,
     3.399999999999999,
@@ -8,5 +9,7 @@
   "steps": 3,
   "duration": 8.199999999999985,
   "scene": "Golflengte",
-  "source": "manim/componenten/golflengte.py"
+  "source": "manim/componenten/golflengte.py",
+  "hash": "1c402de298a24581",
+  "engineHash": "d0c2c033e2fef7c7"
 }

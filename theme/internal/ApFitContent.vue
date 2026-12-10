@@ -5,13 +5,19 @@
      PDF-pagina. De titel (de # bovenaan) blijft even groot, zodat hij op elke
      slide hetzelfde staat. In de console staat welke slide verkleind werd. Korte
      code in een tabelcel breekt niet af en een kort codeblok is groter (zie
-     utils/code.mjs), tenzij de slide daardoor te vol wordt. -->
+     utils/code.mjs), tenzij de slide daardoor te vol wordt.
+     `fit: false` in de front matter van een slide (of in de headmatter van
+     het vak, voor alle slides) zet dat uit; `fit: shrink` verkleint enkel.
+     De zoom staat in data-ap-zoom. Een nieuwe versie van de engine kan net
+     iets anders schalen: de grootte van de tekst ligt niet op de pixel vast. -->
 <script setup lang="ts">
 import { onBeforeUnmount, onMounted, ref } from 'vue'
 import { useSlideContext } from '@slidev/client'
 import { keepShortTableCodeTogether } from '../utils/code.mjs'
 
-const { $page } = useSlideContext()
+const { $page, $frontmatter, $slidev } = useSlideContext()
+// true (standaard), 'shrink' of false
+const mode = () => $frontmatter?.fit ?? $slidev?.configs?.fit ?? true
 const box = ref<HTMLElement>()
 const inner = ref<HTMLElement>()
 let observer: ResizeObserver | undefined
@@ -35,6 +41,7 @@ function fit() {
   // Enkel wat onder de titel staat zoomt; de titel krijgt de omgekeerde zoom.
   const zoomTo = (scale: number, room = available) => {
     el.style.zoom = scale === 1 ? '' : String(scale)
+    box.value!.dataset.apZoom = String(Math.round(scale * 100) / 100)
     if (title) title.style.zoom = scale === 1 ? '' : String(1 / scale)
     return el.scrollHeight * scale <= room + 1
   }
@@ -42,6 +49,7 @@ function fit() {
   const fitsSideways = () => el.scrollWidth <= el.clientWidth + 1
     && [...el.querySelectorAll('pre')].every(pre => pre.scrollWidth <= pre.clientWidth + 1)
   zoomTo(1)
+  if (mode() === false) return
   const fixed = title ? title.offsetHeight + parseFloat(getComputedStyle(title).marginBottom) : 0
   el.classList.remove('ap-tight')
   keepShortTableCodeTogether(el)
@@ -59,6 +67,7 @@ function fit() {
     else redo()
   }
   if (needed <= available + 1) {
+    if (mode() === 'shrink') return
     const room = available * GROW_ROOM
     for (const scale of GROW) {
       if (fixed + (needed - fixed) * scale <= room && zoomTo(scale, room) && fitsSideways()) return

@@ -1,5 +1,6 @@
 # Voorbeeld van een vak voor twee richtingen. Elke variant wordt een eigen
 # site met eigen PDF's; de vakpagina laat eerst de richting kiezen.
+engine: 1
 title: Besturingssystemen
 description: Voorbeeldvak met twee varianten — dezelfde les voor Graduaat IoT en Graduaat SNB
 date: 2026–2027

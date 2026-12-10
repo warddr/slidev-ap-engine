@@ -5,7 +5,8 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import { engineRoot, readCli, runMain, runSlidev, UserError } from './lib.mjs'
-import { loadCourse, prepareDeckWorkdir, renderDeck, syncDeckFile, syncCourseFile, deckEntry, normalizeNotesMode, COURSE_DIRS } from './course.mjs'
+import { courseWorkName, loadCourse, prepareDeckWorkdir, renderDeck, syncDeckFile, syncCourseFile, deckEntry, normalizeNotesMode, COURSE_DIRS } from './course.mjs'
+import { knownNames, lintDeckFile } from './lint.mjs'
 
 const USAGE = `Gebruik: npm run preview:course -- --course <vakrepo> [--deck] <slug> [opties]
 
@@ -39,15 +40,24 @@ async function main() {
   const deck = findDeck(config.decks)
   if (!deck) throw new UserError(`Geen deck ${args.deck}. Decks van dit vak: ${config.decks.map(d => d.slug).join(', ')}`)
 
-  const workDir = path.join(engineRoot, '.slidev-work', 'preview', deck.slug)
+  // Per vak en variant een eigen map: twee vakken met een deck "les01" botsen niet.
+  const workDir = path.join(engineRoot, '.slidev-work', 'preview', courseWorkName(config), config.variant, deck.slug)
   const entry = deckEntry(deck, workDir)
   await prepareDeckWorkdir({ config, deck, workDir, themeAssets: true })
 
   // Telkens het vak opnieuw lezen: front matter en course.yml tellen ook.
+  // Een tikfout (sleutel, klasse, component) één keer melden, bij elke wijziging.
+  const known = await knownNames(courseDir)
+  const reported = new Set()
   const render = async () => {
     const fresh = await load()
-    const rendered = await renderDeck({ config: fresh, deck: findDeck(fresh.decks) || deck, base: '/', notesMode, pdf: false })
+    const current = findDeck(fresh.decks) || deck
+    const rendered = await renderDeck({ config: fresh, deck: current, base: '/', notesMode, pdf: false })
     fs.writeFileSync(entry, rendered.markdown, 'utf8')
+    for (const warning of await lintDeckFile(current.absolute, { courseDir, known })) {
+      if (!reported.has(warning)) console.warn(`[engine] ${warning}`)
+      reported.add(warning)
+    }
   }
   await render()
 

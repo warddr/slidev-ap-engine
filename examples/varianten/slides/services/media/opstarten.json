@@ -1,4 +1,5 @@
 {
+  "format": 1,
   "stops": [
     0.0,
     4.199999999999997,
@@ -9,5 +10,7 @@
   "steps": 4,
   "duration": 13.69999999999997,
   "scene": "Opstarten",
-  "source": "manim/services/opstarten.py"
+  "source": "manim/services/opstarten.py",
+  "hash": "8feed93b2d5e860f",
+  "engineHash": "d0c2c033e2fef7c7"
 }

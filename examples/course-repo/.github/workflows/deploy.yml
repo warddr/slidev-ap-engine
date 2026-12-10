@@ -12,8 +12,10 @@ permissions:
 
 jobs:
   publish:
-    uses: warddr/slidev-ap-engine/.github/workflows/build-slidev-course.yml@main
+    # @v1: elke 1.x-versie van de engine, zonder wijzigingen die decks breken
+    uses: warddr/slidev-ap-engine/.github/workflows/build-slidev-course.yml@v1
     # Optioneel:
     # with:
     #   base-path: /mijn-pad/   # standaard: het pad dat GitHub Pages geeft
     #   skip-export: true       # geen PDF's (sneller, om te testen)
+    #   strict: true            # stop bij een tikfout in een sleutel, klasse, …

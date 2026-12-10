@@ -1,5 +1,6 @@
 # Voorbeeld van een vakrepo. Alles is optioneel; de gegevens van elk deck
 # (titel, volgorde, …) staan in de front matter van zijn index.md.
+engine: 1                 # geschreven voor versie 1 van de engine
 title: Slidev AP-engine — voorbeeld
 author: Ward De Ridder
 date: "2026"

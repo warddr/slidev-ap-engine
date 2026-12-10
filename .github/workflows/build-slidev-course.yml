@@ -3,6 +3,10 @@ name: Build and deploy Slidev AP course
 # Reusable workflow: een vakrepo roept dit op (zie examples/course-repo/
 # .github/workflows/deploy.yml). Bouwt alle decks + PDF's met deze engine en
 # publiceert het resultaat op GitHub Pages van de vakrepo.
+#
+# Roep het op met @v1 en laat engine-ref op v1: de tag v1 schuift mee met elke
+# 1.x-versie, zodat een vak geen wijziging krijgt die decks breekt (zie
+# CHANGELOG.md). @main is de nieuwste, ongeteste stand.
 
 on:
   workflow_call:
@@ -13,10 +17,10 @@ on:
         type: string
         default: warddr/slidev-ap-engine
       engine-ref:
-        description: Branch, tag, or commit of the engine repository.
+        description: Branch, tag, or commit of the engine repository. Keep it equal to the @ref this workflow is called with.
         required: false
         type: string
-        default: main
+        default: v1
       base-path:
         description: GitHub Pages base path. Leave empty to use the path GitHub Pages reports (/<repo-name>/, or / for <user>.github.io and custom domains).
         required: false
@@ -32,19 +36,34 @@ on:
         required: false
         type: boolean
         default: false
+      deploy:
+        description: Publish on GitHub Pages. false = only build (for pull requests); the site is kept as an artifact for 7 days.
+        required: false
+        type: boolean
+        default: true
+      strict:
+        description: Fail on a warning (an unknown key, class, layout or component, or an animation that is missing or out of date).
+        required: false
+        type: boolean
+        default: false
+      deck-cache:
+        description: Reuse decks that did not change since the previous run (Markdown, files, course folders and engine all equal) instead of building them again.
+        required: false
+        type: boolean
+        default: true
 
 permissions:
   contents: read
   pages: write
   id-token: write
 
-concurrency:
-  group: pages
-  cancel-in-progress: false
-
 jobs:
   build:
     runs-on: ubuntu-latest
+    # Een nieuwere push stopt een build die nog loopt; publiceren nooit (deploy).
+    concurrency:
+      group: slides-build-${{ github.ref }}
+      cancel-in-progress: true
     steps:
       - name: Checkout course repository
         uses: actions/checkout@v7
@@ -65,22 +84,47 @@ jobs:
           cache: npm
           cache-dependency-path: engine/package-lock.json
 
+      # node_modules en Chromium van een vorige run, zolang package-lock.json
+      # niet veranderde.
+      - name: Cache engine dependencies
+        id: deps
+        uses: actions/cache@v5
+        with:
+          path: |
+            engine/node_modules
+            ~/.cache/ms-playwright
+          key: slidev-ap-engine-${{ runner.os }}-node${{ inputs.node-version }}-${{ hashFiles('engine/package-lock.json') }}
+
       # npm ci installeert exact de versies uit package-lock.json. Met
       # `npm install` kwam elke run iets nieuwers binnen, en zo brak de build
       # in oktober 2026 op magic-string 1.4.3 zonder dat er iets veranderd was.
       - name: Install dependencies
+        if: steps.deps.outputs.cache-hit != 'true'
         working-directory: engine
         run: npm ci
 
+      # Uit de cache wordt enkel de download overgeslagen; de systeempakketten
+      # (--with-deps) komen er elke run bij.
       - name: Install Chromium for Slidev export
         if: ${{ !inputs.skip-export }}
         working-directory: engine
         run: npx playwright install --with-deps chromium
 
+      # De gebouwde decks van de vorige run (build-course --cache): enkel wat
+      # veranderde, wordt opnieuw gebouwd.
+      - name: Restore deck cache
+        if: ${{ inputs.deck-cache }}
+        uses: actions/cache@v5
+        with:
+          path: deck-cache
+          key: slides-decks-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: slides-decks-
+
       # Vóór de build: het geeft het pad van de site (base_path), ook voor
       # <gebruiker>.github.io-repo's en een eigen domein.
       - name: Setup Pages
         id: pages
+        if: ${{ inputs.deploy || inputs.base-path == '' }}
         uses: actions/configure-pages@v6
 
       - name: Compute base path
@@ -101,22 +145,43 @@ jobs:
 
       - name: Build course
         working-directory: engine
+        # bash met pipefail: een build die faalt, faalt ook door tee heen
+        shell: bash
         env:
           BASE: ${{ steps.base.outputs.base }}
           SKIP_EXPORT: ${{ inputs.skip-export }}
+          STRICT: ${{ inputs.strict }}
+          DECK_CACHE: ${{ inputs.deck-cache }}
         run: |
           EXTRA=""
           if [ "$SKIP_EXPORT" = "true" ]; then EXTRA="--skip-export"; fi
-          node scripts/build-course.mjs --course ../course --out ../site --base "$BASE" $EXTRA
+          if [ "$STRICT" = "true" ]; then EXTRA="$EXTRA --strict"; fi
+          if [ "$DECK_CACHE" = "true" ]; then EXTRA="$EXTRA --cache ../deck-cache"; fi
+          node scripts/build-course.mjs --course ../course --out ../site --base "$BASE" $EXTRA 2>&1 | tee ../build.log
+          # waarschuwingen ook bovenaan de run in GitHub tonen
+          grep '^\[engine\]\|^\[build\]' ../build.log | sed 's/^/::warning::/' || true
 
       - name: Upload Pages artifact
+        if: ${{ inputs.deploy }}
         uses: actions/upload-pages-artifact@v5
         with:
           path: site
 
+      - name: Upload site (no deploy)
+        if: ${{ !inputs.deploy }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: site
+          path: site
+          retention-days: 7
+
   deploy:
+    if: ${{ inputs.deploy }}
     runs-on: ubuntu-latest
     needs: build
+    concurrency:
+      group: pages
+      cancel-in-progress: false
     environment:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}

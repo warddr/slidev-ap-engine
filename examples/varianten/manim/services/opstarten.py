@@ -41,7 +41,7 @@ class Opstarten(ApScene):
         fan = lambda target: arrow(systemd.get_right(), target.get_left(), TEAL)
 
         # stap 1: van de stroomknop tot systemd
-        self.say("De firmware start de bootloader, die laadt de kernel.", "De kernel start het eerste proces: systemd (PID 1).")
+        self.say("De firmware start de bootloader, die de kernel laadt.", "De kernel start het eerste proces: systemd (PID 1).")
         self.play(FadeIn(boot[0]))
         for above, below in zip(boot, boot[1:]):
             self.play(GrowArrow(arrow(above.get_bottom(), below.get_top())), FadeIn(below), run_time=0.6)

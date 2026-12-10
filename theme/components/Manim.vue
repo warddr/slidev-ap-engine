@@ -10,7 +10,9 @@
        stap 1 op een klik (de animatie telt dan `steps` kliks, anders één minder).
      - Elke klik speelt de volgende stap en stopt aan het einde ervan. Terugklikken
        toont het eindbeeld van de vorige stap. Klikken op de video herhaalt de stap.
-     - In de PDF, het overzicht en de preview staat het laatste beeld (de png).
+     - In het overzicht en de preview staat het laatste beeld (de png). De PDF
+       krijgt een pagina per stap: de build herhaalt de slide met
+       :print-step="1", "2", … (media/<name>.step-1.png, …) vóór het eindbeeld.
      `loop` herhaalt een animatie van één stap zonder einde, `height` begrenst de
      hoogte (standaard 560px), `:frame="false"` laat de rand weg, `at` zoals bij
      v-click, `alt` beschrijft het eindbeeld (voor wie de PDF met een schermlezer leest). -->
@@ -28,6 +30,7 @@ const props = withDefaults(defineProps<{
   height?: string
   at?: string | number
   alt?: string
+  printStep?: number | string
 }>(), { steps: 1, auto: true, loop: false, frame: true, at: '+1' })
 
 const { $clicksContext: clicks, $renderContext, $nav, $page } = useSlideContext()
@@ -45,7 +48,15 @@ const automated = typeof navigator !== 'undefined' && navigator.webdriver === tr
 const live = computed(() => !automated && !$nav.value.isPrintMode && ['slide', 'presenter'].includes($renderContext.value))
 const active = computed(() => $nav.value.currentPage === $page.value)
 const src = computed(() => resolveAsset(`media/${props.name}.mp4`))
-const poster = computed(() => resolveAsset(`media/${props.name}.png`))
+// Een stap uit de PDF (zie printStep) of het eindbeeld. Ontbreekt het
+// stapbeeld, dan toch het eindbeeld.
+const printStep = computed(() => {
+  const k = Math.round(Number(props.printStep))
+  return k >= 1 && k < n.value ? k : 0
+})
+const stepMissing = ref(false)
+const poster = computed(() => resolveAsset(printStep.value && !stepMissing.value ? `media/${props.name}.step-${printStep.value}.png` : `media/${props.name}.png`))
+const shownSteps = computed(() => (live.value ? step.value + 1 : printStep.value || n.value))
 const style = computed(() => (props.height ? { '--ap-manim-height': props.height } : {}))
 
 function boundary(k: number): number {
@@ -175,10 +186,10 @@ watch([step, active, stops, live], update)
           @loadedmetadata="update"
           @click="replay"
         />
-        <img v-else :src="poster" :alt="alt || `animatie ${name}`">
+        <img v-else :src="poster" :alt="alt || `animatie ${name}`" @error="stepMissing = true">
       </div>
       <div v-if="n > 1" class="ap-manim-steps">
-        <span v-for="i in n" :key="i" :class="{ on: live ? i - 1 <= step : true }" />
+        <span v-for="i in n" :key="i" :class="{ on: i <= shownSteps }" />
       </div>
     </template>
   </div>

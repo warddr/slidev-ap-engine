@@ -6,7 +6,8 @@ import { mkdtemp, mkdir, readFile, rm, writeFile } from 'node:fs/promises'
 import os from 'node:os'
 import path from 'node:path'
 import { after, describe, test } from 'node:test'
-import { alertTitles, blankLinesInComponents, checkOutDir, engineRoot, fillManimSteps, keyboardKeys, markdownImages, normalizeCodeLanguages, normalizeRelativeAssetPaths, normalizeRevealClasses, splitCodeFences, splitFrontmatter, UserError, variantBlocks, viteCacheDir } from '../scripts/lib.mjs'
+import { didYouMean, lintCourseYml } from '../scripts/lint.mjs'
+import { alertTitles, blankLinesInComponents, checkOutDir, engineRoot, expandManimForPdf, fillManimSteps, keyboardKeys, markdownImages, normalizeCodeLanguages, normalizeRelativeAssetPaths, normalizeRevealClasses, splitCodeFences, splitFrontmatter, UserError, variantBlocks, viteCacheDir } from '../scripts/lib.mjs'
 import { extractNotes, findDeckFiles, loadCourse, outlineOf, overviewOf, prepareDeckWorkdir, renderDeck, syncCourseFile, syncDeckFile } from '../scripts/course.mjs'
 import { convertHugoDeck } from '../scripts/migrate-hugo-to-slidev.mjs'
 import { codeShape, isShortCode, SHORT_CODE_LINES } from '../theme/utils/code.mjs'
@@ -77,8 +78,9 @@ describe('extractNotes', () => {
     const { notes } = extractNotes('```md\n:::notes\nx\n:::\n```\n')
     assert.equal(notes.length, 0)
   })
-  test('{{% note %}} uit Hugo', () => {
-    assert.deepEqual(extractNotes('{{% note %}}hugo{{% /note %}}').notes, ['hugo'])
+  test(':::note en {{% note %}} zijn geen notes (de controle meldt ze)', () => {
+    assert.equal(extractNotes('{{% note %}}hugo{{% /note %}}').notes.length, 0)
+    assert.equal(extractNotes(':::note\nx\n:::\n').notes.length, 0)
   })
 })
 
@@ -96,7 +98,22 @@ describe('normalizeCodeLanguages', () => {
   })
 })
 
+describe('blankLinesInComponents: ook HTML-blokken als <details> en <td>', () => {
+  test('Markdown meteen onder de tag wordt Markdown', () => {
+    assert.equal(blankLinesInComponents('<details>\n**vet**\n</details>'), '<details>\n\n**vet**\n</details>')
+    assert.equal(blankLinesInComponents('<td>\n- a\n</td>'), '<td>\n\n- a\n</td>')
+    assert.equal(blankLinesInComponents('<span>\n**x**\n</span>'), '<span>\n**x**\n</span>')
+  })
+})
+
 describe('markdownImages', () => {
+  test('de lay-out van de eerste slide in de headmatter telt ook', () => {
+    assert.doesNotMatch(markdownImages('# A\n\n![x](images/x.png)\n', 'two-cols'), /ApImage/)
+    assert.match(markdownImages('# A\n\n![x](images/x.png)\n'), /ApImage/)
+  })
+  test('een tag in inline code is geen component', () => {
+    assert.match(markdownImages('# A\n\nDruk op `<Enter>`.\n\n![foto](images/x.png)\n'), /<ApImage src="images\/x.png"/)
+  })
   test('een afbeelding alleen op een regel vult de slide, de titel wordt het onderschrift', () => {
     assert.equal(markdownImages('# A\n\n![Tux, "de" pinguïn](images/tux.png "Tux")\n'),
       '# A\n\n<ApImage src="images/tux.png" alt="Tux, &quot;de&quot; pinguïn" caption="Tux" />\n')
@@ -127,6 +144,11 @@ describe('keyboardKeys', () => {
     assert.equal(keyboardKeys('| ++Ctrl+X++ ++Ctrl+S++ | opslaan |'), '| <span class="ap-keys"><kbd>Ctrl</kbd>+<kbd>X</kbd></span> <span class="ap-keys"><kbd>Ctrl</kbd>+<kbd>S</kbd></span> | opslaan |')
     assert.equal(keyboardKeys('druk ++Esc++, dan ++Page Up++ of ++↑++'), 'druk <kbd>Esc</kbd>, dan <kbd>Page Up</kbd> of <kbd>↑</kbd>')
     assert.equal(keyboardKeys('++<++'), '<kbd>&lt;</kbd>')
+    assert.equal(keyboardKeys('++(++'), '<kbd>(</kbd>')
+  })
+  test('geen toets: haakjes of een lange zin tussen ++ en ++', () => {
+    for (const md of ['for (i ++j) en (k++ ok', 'a ++ dit is veel te lang voor een toets ++ b'])
+      assert.equal(keyboardKeys(md), md)
   })
   test('C++, inline code en codeblokken blijven', () => {
     for (const md of ['C++ en C++ zijn talen', 'i++ ++j', 'typ `++a++` of ``x ` ++b++``', '```\n++Ctrl+Z++\n```\n'])
@@ -146,6 +168,34 @@ describe('fillManimSteps', () => {
   test('een eigen steps, een onbekende animatie en code blijven', () => {
     for (const md of ['<Manim name="paden" :steps="2" />', '<Manim name="paden" steps="2" />', '<Manim name="nieuw" />', '<Manim name="leeg" />', '```\n<Manim name="paden" />\n```\n'])
       assert.equal(fillManimSteps(md, stepsOf), md)
+  })
+})
+
+describe('expandManimForPdf', () => {
+  const deck = '---\nlayout: cover\n---\n\n# Titel\n\n---\n\n# Streams\n\n<Manim :steps="3" name="streams" />\n\n@@AP_NOTE_0@@\n\n---\nlayout: center\n---\n\n# Eind\n'
+  test('een pagina per stap, de notes enkel bij het eindbeeld', () => {
+    const out = expandManimForPdf(deck, () => 2)
+    assert.equal(out.match(/^# Streams$/gm).length, 3)
+    assert.deepEqual(out.match(/<Manim[^>]*>/g), ['<Manim :print-step="1" :steps="3" name="streams" />', '<Manim :print-step="2" :steps="3" name="streams" />', '<Manim :steps="3" name="streams" />'])
+    assert.equal(out.match(/@@AP_NOTE_0@@/g).length, 1)
+    assert.ok(out.indexOf('@@AP_NOTE_0@@') > out.lastIndexOf('<Manim'))
+    assert.match(out, /^---\nlayout: center\n---\n\n# Eind$/m)
+  })
+  test('met front matter op de slide: die komt mee', () => {
+    const md = '# Titel\n\n---\nclass: x\n---\n\n<Manim :steps="2" name="a" />\n'
+    assert.equal(expandManimForPdf(md, () => 1).match(/^class: x$/gm).length, 2)
+  })
+  test('zonder stapbeelden, met één stap, in code of verborgen: niets', () => {
+    const missing = new Set()
+    assert.equal(expandManimForPdf(deck, () => 0, missing), deck)
+    assert.deepEqual([...missing], ['streams'])
+    for (const md of [
+      '# T\n\n---\n\n<Manim :steps="1" name="a" />\n',
+      '# T\n\n---\n\n```md\n<Manim :steps="3" name="a" />\n```\n',
+      '# T\n\n---\n\nTyp `<Manim :steps="3" name="a" />`\n',
+      '# T\n\n---\nhide: true\n---\n\n<Manim :steps="3" name="a" />\n',
+    ])
+      assert.equal(expandManimForPdf(md, () => 2), md)
   })
 })
 
@@ -240,6 +290,12 @@ describe('blankLinesInComponents', () => {
 describe('variantBlocks', () => {
   const both = ['iot', 'snb']
   const check = (names) => { for (const n of names) if (!both.includes(n)) throw new UserError(`geen variant ${n}`); return names }
+  test('een <Only> die niet herkend wordt, is een fout (anders lekt de tekst naar elke variant)', () => {
+    assert.throws(() => variantBlocks('<Only iot>tekst\nmeer</Only>', 'snb', check), /niet herkend/)
+    assert.throws(() => variantBlocks('<only snb>x</only>', 'iot', check), /niet herkend/)
+    assert.equal(variantBlocks('Typ `<Only iot>` in je deck', 'snb', check), 'Typ `<Only iot>` in je deck')
+    assert.equal(variantBlocks('```md\n<Only iot>x\n```', 'snb', check), '```md\n<Only iot>x\n```')
+  })
   test('een blok: enkel de inhoud, of weg', () => {
     const md = 'a\n<Only iot>\n\nsensor\n\n</Only>\n<Only snb>\nserver\n</Only>\nb'
     assert.equal(variantBlocks(md, 'iot', check), 'a\n\nsensor\n\nb')
@@ -299,6 +355,43 @@ describe('varianten', () => {
     assert.match(markdown, /# Services/)
     assert.doesNotMatch(markdown, /Logs/)
   })
+  test('only: op een src-slide geldt voor alle slides uit dat bestand', async () => {
+    const dir = await course({
+      ...files,
+      'slides/a/index.md': '---\ntitle: A\n---\n\n# Start\n\n---\nsrc: deel.md\nonly: snb\n---\n',
+      'slides/a/deel.md': '# Deel A\n\n---\n\n# Deel B\n',
+    })
+    const iot = await loadCourse(dir)
+    const iotDeck = (await renderDeck({ config: iot, deck: iot.decks[0], base: '/a/', pdf: false })).markdown
+    assert.doesNotMatch(iotDeck, /Deel A|Deel B/)
+    const snb = await loadCourse(dir, { variant: 'snb' })
+    const snbDeck = (await renderDeck({ config: snb, deck: snb.decks[0], base: '/a/', pdf: false })).markdown
+    assert.match(snbDeck, /Deel A[\s\S]*Deel B/)
+    assert.doesNotMatch(snbDeck, /only:/)
+  })
+  test('de PDF met een pagina per stap: een eigen build, de website exporteert dan niet', async () => {
+    const dir = await course({
+      'slides/a/index.md': '---\ntitle: A\n---\n\n# Een\n\n---\n\n<Manim name="x" />\n',
+      'slides/a/media/x.json': '{"format":1,"stops":[0,1,2],"steps":2}',
+      'slides/a/media/x.step-1.png': '',
+    })
+    const config = await loadCourse(dir)
+    const rendered = await renderDeck({ config, deck: config.decks[0], base: '/a/' })
+    assert.match(rendered.markdown, /^download: \/a\/slides\.pdf$/m)
+    assert.match(rendered.pdfMarkdown, /^download: true$/m)
+    assert.match(rendered.pdfMarkdown, /^exportFilename: slides$/m)
+    assert.equal(rendered.pdfPages, rendered.slideCount + 1)
+    await rm(path.join(dir, 'slides/a/media/x.step-1.png'))
+    const plain = await renderDeck({ config, deck: config.decks[0], base: '/a/' })
+    assert.equal(plain.pdfMarkdown, undefined)
+    assert.match(plain.markdown, /^download: true$/m)
+    assert.equal(plain.pdfPages, plain.slideCount)
+    assert.match((await renderDeck({ config, deck: config.decks[0], base: '/a/', pdf: false })).markdown, /^download: false$/m)
+  })
+  test('een titel die een getal is', async () => {
+    const dir = await course({ 'course.yml': 'numbering: Les', 'slides/a/index.md': '---\ntitle: 1984\n---\n# A' })
+    assert.equal((await loadCourse(dir)).decks[0].title, 'Les 1: 1984')
+  })
   test('numbering: Les nummert de lessen per variant', async () => {
     const dir = await course({
       'course.yml': 'title: OS\nnumbering: Les\nvariants:\n  iot:\n    label: IoT\n  snb:\n    label: SNB',
@@ -313,6 +406,7 @@ describe('varianten', () => {
     assert.deepEqual(snb.decks.map(d => d.title), ['Les 1: Talstelsels', 'Les 2: Hardware', 'Bash'])
     const { markdown } = await renderDeck({ config: iot, deck: iot.decks[0], base: '/h/', pdf: false })
     assert.match(markdown, /^title: "Les 1: Hardware"$/m)
+    assert.deepEqual([overviewOf(iot.decks[1]).label, overviewOf(iot.decks[1]).title], ['Les 2', 'ARM'])
   })
 })
 
@@ -538,5 +632,80 @@ describe('migrate:hugo', () => {
   test('# binnen aanhalingstekens is geen commentaar', () => {
     const { markdown } = convertHugoDeck('+++\ntitle = "Vak — Les 3 #linux" # opmerking\noutputs = ["Reveal"]\n+++\n\n## Slide\n')
     assert.match(markdown, /title: "Les 3 #linux"/)
+  })
+})
+
+describe('lint', () => {
+  test('bedoelde je …?', () => {
+    assert.equal(didYouMean('tittle', ['title', 'layout']), 'title')
+    assert.equal(didYouMean('notes_mode', ['notesMode']), 'notesMode')
+    assert.equal(didYouMean('xyz', ['title', 'layout']), undefined)
+  })
+  test('course.yml: onbekende sleutels, ook in een variant en onder decks:', () => {
+    const warnings = lintCourseYml({ title: 'V', nummering: 'Les', variants: { iot: { lable: 'IoT' } }, decks: [{ file: 'a.md', path: 'b' }] })
+    assert.deepEqual(warnings, [
+      'course.yml: onbekende sleutel nummering; bedoelde je numbering?',
+      'course.yml, variant iot: onbekende sleutel lable; bedoelde je label?',
+      'course.yml, deck a.md: onbekende sleutel path; schrijf file',
+    ])
+  })
+  test('een deck: sleutels, lay-out, klasse, component en oude schrijfwijzen, met de regel', async () => {
+    const dir = await course({
+      'styles/index.css': '.mijn-klasse { color: red }',
+      'slides/a/index.md': [
+        '---', 'title: A', 'notes_mode: inline', '---', '', '# Een', '',
+        '---', 'layuot: center', 'class: text-sm mijn-klasse compact-tabel', '---', '', '<Calout>x</Calout>', '', 'Typ `<Enter>` of <Manim name="x" />', '',
+        '---', 'layout: centre', '---', '', ':::note', 'x', ':::', '',
+        '---', 'src: deel.md', '---', '',
+      ].join('\n'),
+      'slides/a/deel.md': '---\nonly: iot\nclas: x\n---\n\n# Deel\n',
+    })
+    const { knownNames, lintDeckFile } = await import('../scripts/lint.mjs')
+    const warnings = await lintDeckFile(path.join(dir, 'slides/a/index.md'), { courseDir: dir, known: await knownNames(dir) })
+    assert.deepEqual(warnings, [
+      'slides/a/index.md:3: onbekende sleutel notes_mode; schrijf notesMode',
+      'slides/a/index.md:9: onbekende sleutel layuot; bedoelde je layout?',
+      'slides/a/index.md:10: onbekende klasse compact-tabel; bedoelde je compact-table?',
+      'slides/a/index.md:13: onbekend component <Calout>; bedoelde je Callout?',
+      'slides/a/index.md:15: animatie x is nog niet gerenderd (media/x.json ontbreekt): npm run manim -- manim/<deck>/x.py',
+      'slides/a/index.md:18: onbekende lay-out centre; bedoelde je center?',
+      'slides/a/index.md:21: :::note kent de engine niet; schrijf :::notes',
+      'slides/a/deel.md:3: onbekende sleutel clas; bedoelde je class?',
+    ])
+  })
+})
+
+describe('lint: manim', () => {
+  test('een animatie waarvan de scène veranderde na het renderen', async () => {
+    const { manimHash } = await import('../scripts/lib.mjs')
+    const { knownNames, lintDeckFile } = await import('../scripts/lint.mjs')
+    const scene = 'from ap_manim import ApScene\n\nclass X(ApScene):\n    pass\n'
+    const dir = await course({
+      'manim/a/x.py': scene,
+      'manim/a/hulp.py': 'KLEUR = 1\n',
+      'slides/a/index.md': '# A\n\n<Manim name="x" />\n',
+    })
+    const { hash } = manimHash(path.join(dir, 'manim/a/x.py'))
+    await mkdir(path.join(dir, 'slides/a/media'), { recursive: true })
+    await writeFile(path.join(dir, 'slides/a/media/x.json'), JSON.stringify({ steps: 1, stops: [0, 1], source: 'manim/a/x.py', hash }))
+    const lint = async () => lintDeckFile(path.join(dir, 'slides/a/index.md'), { courseDir: dir, known: await knownNames(dir) })
+    assert.deepEqual(await lint(), [])
+    await writeFile(path.join(dir, 'manim/a/hulp.py'), 'KLEUR = 2\n') // een hulpmodule telt mee
+    assert.match((await lint())[0], /animatie x is verouderd: manim\/a\/x\.py veranderde/)
+    // regeleindes van Windows tellen niet
+    await writeFile(path.join(dir, 'manim/a/hulp.py'), 'KLEUR = 1\n')
+    await writeFile(path.join(dir, 'manim/a/x.py'), scene.replace(/\n/g, '\r\n'))
+    assert.equal(manimHash(path.join(dir, 'manim/a/x.py')).hash, hash)
+  })
+})
+
+describe('engine: in course.yml', () => {
+  test('dezelfde hoofdversie gaat, een andere niet', async () => {
+    const { engineVersion } = await import('../scripts/lib.mjs')
+    const major = engineVersion.split('.')[0]
+    const files = { 'slides/a/index.md': '# A' }
+    await loadCourse(await course({ ...files, 'course.yml': `engine: ${major}` }))
+    await assert.rejects(loadCourse(await course({ ...files, 'course.yml': `engine: ${Number(major) + 1}` })), /Werk de engine bij/)
+    await assert.rejects(loadCourse(await course({ ...files, 'course.yml': 'engine: 0' })), /CHANGELOG/)
   })
 })

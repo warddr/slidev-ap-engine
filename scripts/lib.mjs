@@ -1,8 +1,9 @@
 import fs from 'node:fs/promises'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { spawn } from 'node:child_process'
-import { existsSync, realpathSync } from 'node:fs'
+import { execFileSync, spawn } from 'node:child_process'
+import { createHash } from 'node:crypto'
+import { existsSync, readdirSync, readFileSync, realpathSync } from 'node:fs'
 import { parseArgs as parseNodeArgs } from 'node:util'
 import fse from 'fs-extra'
 import MarkdownIt from 'markdown-it'
@@ -11,6 +12,34 @@ import { parseSync } from '@slidev/parser'
 import { bundledLanguages } from 'shiki'
 
 export const engineRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
+
+// De versie van de engine (package.json), en de commit als de engine een
+// git-checkout is: om te tonen bij een build.
+export const engineVersion = JSON.parse(readFileSync(path.join(engineRoot, 'package.json'), 'utf8')).version
+
+export function engineDescription() {
+  let commit = ''
+  try {
+    commit = execFileSync('git', ['rev-parse', '--short', 'HEAD'], { cwd: engineRoot, stdio: ['ignore', 'pipe', 'ignore'] }).toString().trim()
+  }
+  catch {}
+  return `slidev-ap-engine ${engineVersion}${commit ? ` (${commit})` : ''}`
+}
+
+// `engine: 1` in course.yml: dit vak is gemaakt voor versie 1 van de engine.
+// Een andere hoofdversie kan decks anders bouwen: dan stoppen, met uitleg.
+export function checkEngineVersion(wanted) {
+  if (wanted === undefined || wanted === null || wanted === '') return
+  const major = Number(String(wanted).replace(/^v/, '').split('.')[0])
+  const ours = Number(engineVersion.split('.')[0])
+  if (!Number.isInteger(major))
+    throw new UserError(`course.yml: engine: ${wanted} is geen versie; schrijf de hoofdversie, bv. engine: ${ours}.`)
+  if (major !== ours)
+    throw new UserError(major > ours
+      ? `Dit vak vraagt engine ${major} (engine: ${wanted} in course.yml), dit is engine ${engineVersion}. Werk de engine bij (README, De engine bijwerken).`
+      : `Dit vak is gemaakt voor engine ${major} (engine: ${wanted} in course.yml), dit is engine ${engineVersion}. Kijk in CHANGELOG.md wat er veranderde, pas het vak aan en zet engine: ${ours}.`)
+}
+
 export const md = new MarkdownIt({ html: true, linkify: true, typographer: true })
 
 export function slugify(value) {
@@ -56,6 +85,33 @@ export function readCli(argv, options, usage, { positionals = 0 } = {}) {
   return { ...parsed.values, _: parsed.positionals }
 }
 
+// Vingerafdruk van een manim-scène, in <naam>.json gezet door scripts/manim.mjs.
+// - hash: de scène en de hulpmodules van het vak ernaast (een .py zonder eigen
+//   scène in <vak>/manim/ of <vak>/manim/<deck>/). Verschilt ze, dan veranderde
+//   de scène na het renderen: de build waarschuwt.
+// - engineHash: ap_manim.py en de versies van manim (requirements.lock) uit de
+//   engine. Enkel voor `npm run manim -- --stale`; een nieuwe engine maakt
+//   een animatie niet fout.
+// Regeleindes tellen niet mee (Windows), paden enkel vanaf manim/.
+export const SCENE_CLASS = /^class\s+(\w+)\s*\(\s*(?:ApScene|ApThreeDScene)\s*\)/m
+
+export function manimHash(sceneFile) {
+  const file = path.resolve(sceneFile)
+  const deckDir = path.dirname(file)
+  const manimDir = path.dirname(deckDir)
+  const text = f => readFileSync(f, 'utf8').replace(/\r\n?/g, '\n')
+  const pythonFiles = dir => (existsSync(dir) ? readdirSync(dir) : []).filter(f => f.endsWith('.py')).sort().map(f => path.join(dir, f))
+  const helpers = [...pythonFiles(manimDir), ...pythonFiles(deckDir)].filter(f => f !== file && !SCENE_CLASS.test(text(f)))
+  const digest = (files, name) => {
+    const hash = createHash('sha256')
+    for (const f of files) hash.update(`${name(f)}\0${text(f)}\0`)
+    return hash.digest('hex').slice(0, 16)
+  }
+  const fromManim = f => path.relative(manimDir, f).split(path.sep).join('/')
+  const engineFiles = ['ap_manim.py', 'requirements.lock'].map(f => path.join(engineRoot, 'manim', f)).filter(f => existsSync(f))
+  return { hash: digest([file, ...helpers], fromManim), engineHash: digest(engineFiles, f => path.basename(f)) }
+}
+
 export async function readTextIfExists(file) {
   try { return await fs.readFile(file, 'utf8') }
   catch (err) { if (err.code === 'ENOENT') return null; throw err }
@@ -69,11 +125,11 @@ export async function copyIfExists(src, dest) {
 // Windows en met spaties in een pad ("OneDrive - AP Hogeschool").
 const slidevCli = path.join(engineRoot, 'node_modules', '@slidev', 'cli', 'bin', 'slidev.mjs')
 
-// Vite bundelt de afhankelijkheden van Slidev en bewaart dat in een cache.
-// Standaard delen alle decks één cache, en die is ongeldig zodra een ander
-// deck start (een andere map): elke PDF-export begon dan koud, en een koude
-// start geeft soms een witte PDF. Daarom een eigen cache per werkmap, buiten
-// die map (ze wordt bij elke build leeggemaakt).
+// Vite bundelt de afhankelijkheden van Slidev (voor de dev-server) en bewaart
+// dat in een cache. Standaard delen alle decks één cache, en die is ongeldig
+// zodra een ander deck start (een andere map): elke start was dan koud.
+// Daarom een eigen cache per werkmap, buiten die map (ze wordt bij elke build
+// leeggemaakt).
 const workRootDir = path.join(engineRoot, '.slidev-work')
 
 export function viteCacheDir(workDir) {
@@ -86,23 +142,6 @@ export function viteCacheDir(workDir) {
 export async function writeViteConfig(workDir) {
   await fs.writeFile(path.join(workDir, 'vite.config.mjs'),
     `// Gemaakt door slidev-ap-engine: een eigen Vite-cache voor dit deck.\nexport default { cacheDir: ${JSON.stringify(viteCacheDir(workDir))} }\n`)
-}
-
-// Een lege cache eerst vullen: de dev-server van Slidev bundelt bij het
-// starten alle afhankelijkheden, en de export erna start dan warm.
-export async function warmViteCache({ entry, workDir }) {
-  const metadata = path.join(viteCacheDir(workDir), 'deps', '_metadata.json')
-  if (existsSync(metadata) || !existsSync(slidevCli)) return
-  const child = spawn(process.execPath, [slidevCli, entry], { stdio: 'ignore', cwd: workDir })
-  const exited = new Promise(resolve => child.on('close', resolve))
-  try {
-    for (let i = 0; i < 1200 && !existsSync(metadata) && child.exitCode === null; i++)
-      await new Promise(resolve => setTimeout(resolve, 100))
-  }
-  finally {
-    if (child.exitCode === null) child.kill()
-    await exited
-  }
 }
 
 export function runSlidev(args, { cwd } = {}) {
@@ -183,13 +222,14 @@ export function outsideCode(markdown, fn) {
 }
 
 // Slidev leest een regel met enkel een openingstag (<Card …>, <div>,
-// <v-click>) als begin van een HTML-blok dat pas stopt bij een lege regel:
+// <details>, <td>, <v-click>; elk component en de HTML-tags in BLOCK_TAG)
+// als begin van een HTML-blok dat pas stopt bij een lege regel:
 // Markdown meteen eronder blijft dan letterlijke tekst (**vet**, - lijst).
 // Hetzelfde voor Markdown in een component op één regel. De engine zet die
 // lege regels er zelf in. Wat al werkte (een lege regel of een tag onder de
 // openingstag, platte tekst op één regel) blijft zoals het is; een regel die
 // vier spaties inspringt ook, want met een lege regel ervoor wordt dat code.
-const BLOCK_TAG = '(?:[A-Z][\\w-]*|div|section|template|v-clicks?|v-after)'
+const BLOCK_TAG = '(?:[A-Z][\\w-]*|div|section|article|aside|header|footer|main|nav|figure|figcaption|blockquote|details|summary|center|td|th|li|dd|template|v-[a-z][\\w-]*)'
 const TAG_ATTRS = `(?:\\s(?:[^<>"']|"[^"]*"|'[^']*')*)?`
 const OPENING_TAG_LINE = new RegExp(`^ {0,3}<${BLOCK_TAG}${TAG_ATTRS}(?<!/)>\\s*$`)
 const ONE_LINE_TAG = new RegExp(`^( {0,3})(<(${BLOCK_TAG})${TAG_ATTRS}>)([^<]*)(</\\3\\s*>)\\s*$`)
@@ -287,11 +327,14 @@ function apImageTag([, alt, src, title1, title2]) {
   return `<ApImage src="${escapeHtml(src)}" alt="${escapeHtml(alt)}"${caption ? ` caption="${escapeHtml(caption)}"` : ''} />`
 }
 
-export function markdownImages(markdown) {
+// firstLayout: de lay-out van de eerste slide als die al naar de headmatter
+// verhuisd is (een deck zonder titelblad).
+export function markdownImages(markdown, firstLayout) {
   const text = String(markdown || '')
   const lines = text.split('\n')
   for (const slide of parseSync(text, 'deck.md').slides) {
-    const stretch = STRETCH_LAYOUTS.has(slide.frontmatter?.layout)
+    const layout = slide.frontmatter?.layout ?? (slide.index === 0 ? firstLayout : undefined)
+    const stretch = STRETCH_LAYOUTS.has(layout)
     const blank = i => i < slide.contentStart || i >= slide.end || !lines[i].trim()
     let fence = null
     let depth = 0
@@ -306,11 +349,12 @@ export function markdownImages(markdown) {
         lines[i] = apImageTag(image)
         continue
       }
-      for (const [, tag] of line.matchAll(BLOCK_OPEN)) {
+      const prose = line.replace(INLINE_CODE, ' ') // `<Enter>` is geen component
+      for (const [, tag] of prose.matchAll(BLOCK_OPEN)) {
         depth++
         if (tag === 'Images') row++
       }
-      for (const [, tag] of line.matchAll(BLOCK_CLOSE)) {
+      for (const [, tag] of prose.matchAll(BLOCK_CLOSE)) {
         depth = Math.max(0, depth - 1)
         if (tag === 'Images') row = Math.max(0, row - 1)
       }
@@ -322,8 +366,10 @@ export function markdownImages(markdown) {
 // Sneltoetsen: ++Ctrl+Z++ wordt <kbd>Ctrl</kbd>+<kbd>Z</kbd>, ++Esc++ wordt
 // <kbd>Esc</kbd> (de schrijfwijze van MkDocs Material). Niet in code, en niet
 // in C++ (een letter vlak voor de ++). Een combinatie staat in een
-// <span class="ap-keys">, zodat ze niet over twee regels breekt.
-const KEY = '[^\\s+](?:[^+\\n]*[^\\s+])?'
+// <span class="ap-keys">, zodat ze niet over twee regels breekt. Een toets
+// is één teken, of een naam tot 20 tekens zonder haakjes (++Page Up++): zo
+// is `i ++j) en (k++` geen toets.
+const KEY = '(?:[^\\s+()\\[\\]{}][^+\\n()\\[\\]{}]{0,18}[^\\s+()\\[\\]{}]|[^\\s+])'
 const KEYS = new RegExp(`(?<![\\w+])\\+\\+(${KEY}(?:\\+${KEY})*)\\+\\+(?![\\w+])`, 'g')
 
 export function keyboardKeys(markdown) {
@@ -394,7 +440,18 @@ export function variantBlocks(markdown, variant, check = names => names) {
     const code = fence || next
     fence = next
     if (block && !block.keep) continue
-    out.push(code ? line : withoutInlineCode(line, text => text.replace(ONLY_INLINE, (_, names, inner) => keeps(names) ? inner : '')))
+    if (code) {
+      out.push(line)
+      continue
+    }
+    const kept = withoutInlineCode(line, text => {
+      const rest = text.replace(ONLY_INLINE, (_, names, inner) => keeps(names) ? inner : '')
+      // Een <Only> die hier nog staat, is niet herkend: dan zou de tekst bij
+      // elke variant komen. Liever een fout.
+      if (/<\/?only\b/i.test(rest)) throw new UserError(`<Only> niet herkend in "${line.trim()}". Een blok: <Only iot> en </Only> elk op een eigen regel. In een zin: <Only iot>tekst</Only> op één regel. Met een hoofdletter O.`)
+      return rest
+    })
+    out.push(kept)
   }
   if (block) throw new UserError('Een <Only>-blok zonder </Only>.')
   return out.join('\n')
@@ -427,6 +484,73 @@ export function fillManimSteps(markdown, stepsOf) {
     const steps = name && stepsOf(name[1] ?? name[2])
     return Number.isInteger(steps) && steps > 0 ? `<Manim :steps="${steps}"${attrs}${end}` : all
   }))
+}
+
+// Voor de PDF: een slide met een animatie van meer stappen staat er een keer
+// per stap in. De kopieën ervoor tonen het einde van stap 1, 2, …
+// (:print-step, media/<name>.step-<k>.png); de slide zelf, met de notes,
+// toont het eindbeeld. framesOf(name) zegt hoeveel stapbeelden er zijn; een
+// animatie zonder stapbeelden komt in `missing` en blijft één pagina. Enkel
+// een slide met één animatie (buiten code), niet de eerste.
+const NOTE_LINE = /^\s*@@AP_NOTE_\d+@@\s*$/
+const STEPS_ATTR = /(?:^|\s):?steps\s*=\s*(?:"(\d+)"|'(\d+)')/
+
+export function expandManimForPdf(markdown, framesOf, missing = new Set()) {
+  const text = String(markdown || '')
+  if (!text.includes('<Manim')) return text
+  const lines = text.split('\n')
+  const slides = parseSync(text, 'deck.md').slides
+  for (const slide of [...slides].reverse()) {
+    if (slide.start === 0 || slide.frontmatter?.hide || slide.frontmatter?.disabled) continue
+    const tags = []
+    let fence = null
+    for (let i = slide.contentStart; i < slide.end; i++) {
+      const inCode = fence
+      fence = nextFence(lines[i], fence)
+      if (inCode || fence) continue
+      for (const match of outsideInlineCodeMatches(lines[i], MANIM_TAG)) tags.push({ line: i, match })
+    }
+    if (tags.length !== 1) continue
+    const [{ line, match }] = tags
+    const attrs = match[1]
+    const name = attrs.match(/(?:^|\s)name\s*=\s*(?:"([^"]*)"|'([^']*)')/)
+    const stepsAttr = attrs.match(STEPS_ATTR)
+    const steps = stepsAttr ? Number(stepsAttr[1] ?? stepsAttr[2]) : 0
+    if (!name || steps < 2) continue
+    const frames = Math.min(framesOf(name[1] ?? name[2]), steps - 1)
+    if (frames < steps - 1) missing.add(name[1] ?? name[2])
+    if (frames < 1) continue
+
+    // Zonder eigen front matter hoort de --- ervoor niet bij de slide.
+    const hasFrontmatter = slide.contentStart > slide.start
+    const at = hasFrontmatter ? slide.start : slide.start - 1
+    const copies = []
+    for (let k = 1; k <= frames; k++) {
+      const copy = lines.slice(slide.start, slide.end).map((text, j) => {
+        if (slide.start + j !== line) return text
+        return text.slice(0, match.index) + text.slice(match.index).replace('<Manim', `<Manim :print-step="${k}"`)
+      }).filter(text => !NOTE_LINE.test(text))
+      copies.push(...(hasFrontmatter ? copy : ['---', ...copy]))
+      if (copies.at(-1).trim()) copies.push('')
+    }
+    lines.splice(at, 0, ...copies)
+  }
+  return lines.join('\n')
+}
+
+// De treffers van `pattern` in een regel, buiten inline code; index in de hele regel.
+function outsideInlineCodeMatches(line, pattern) {
+  const found = []
+  let last = 0
+  const scan = (end) => {
+    for (const m of line.slice(last, end).matchAll(pattern)) found.push(Object.assign(m, { index: m.index + last }))
+  }
+  for (const code of line.matchAll(INLINE_CODE)) {
+    scan(code.index)
+    last = code.index + code[0].length
+  }
+  scan(line.length)
+  return found
 }
 
 // Slidev/Vite treats paths like "images/foo.png" inside Markdown/HTML as

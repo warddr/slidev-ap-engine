@@ -5,6 +5,11 @@
      GUST Font License (fonts/GUST-FONT-LICENSE.txt).
    - Source Sans Pro Semibold (koppen): Adobe, SIL Open Font License
      (fonts/SourceSansPro-OFL.txt).
+   - DejaVu Sans Mono (code): Bitstream Vera-licentie, DejaVu-wijzigingen
+     publiek domein (fonts/DejaVu-LICENSE.txt). Enkel Latijns schrift,
+     Grieks, leestekens, pijlen, lijnen en symbolen (de rest valt terug op de
+     monospace van het systeem). Zonder eigen letter is code op Windows,
+     macOS en in CI telkens anders breed.
    Er wordt niets van Google of een andere server geladen. */
 @font-face {
   font-family: "TeX Gyre Adventor";
@@ -38,6 +43,20 @@
   font-family: "Source Sans Pro";
   src: url("../fonts/SourceSansPro-Semibold.otf") format("opentype");
   font-weight: 600;
+  font-style: normal;
+  font-display: block;
+}
+@font-face {
+  font-family: "DejaVu Sans Mono";
+  src: url("../fonts/DejaVuSansMono.woff") format("woff");
+  font-weight: 400;
+  font-style: normal;
+  font-display: block;
+}
+@font-face {
+  font-family: "DejaVu Sans Mono";
+  src: url("../fonts/DejaVuSansMono-Bold.woff") format("woff");
+  font-weight: 700;
   font-style: normal;
   font-display: block;
 }

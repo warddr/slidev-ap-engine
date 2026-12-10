@@ -1,6 +1,6 @@
 {
   "name": "slidev-theme-ap",
-  "version": "0.3.0",
+  "version": "1.0.0",
   "type": "module",
   "description": "Slidev-thema in de huisstijl van AP Hogeschool Antwerpen, met dezelfde look als de reveal.js-cursusdecks.",
   "keywords": [
@@ -17,7 +17,7 @@
       "canvasWidth": 1556,
       "fonts": {
         "sans": "TeX Gyre Adventor, Century Gothic, Helvetica",
-        "mono": "monospace",
+        "mono": "DejaVu Sans Mono, monospace",
         "provider": "none"
       },
       "colorSchema": "light",

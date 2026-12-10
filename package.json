@@ -1,6 +1,6 @@
 {
   "name": "slidev-ap-engine",
-  "version": "0.7.0",
+  "version": "1.0.0",
   "private": true,
   "type": "module",
   "description": "Slides in Markdown in de huisstijl van AP Hogeschool: Slidev-thema en build-engine voor cursusdecks.",
@@ -11,6 +11,7 @@
     "build:course": "node scripts/build-course.mjs",
     "preview:course": "node scripts/preview-course.mjs",
     "migrate:hugo": "node scripts/migrate-hugo-to-slidev.mjs",
+    "render:course": "node scripts/render-course.mjs",
     "manim": "node scripts/manim.mjs",
     "serve": "node scripts/serve-course.mjs --outDir",
     "test": "node --test \"tests/*.test.mjs\""
@@ -22,6 +23,7 @@
     "fast-glob": "^3.3.3",
     "fs-extra": "^11.3.2",
     "markdown-it": "^14.1.0",
+    "pdf-lib": "1.17.1",
     "playwright-chromium": "1.64.0",
     "shiki": "4.5.0",
     "slidev-theme-ap": "file:./theme",

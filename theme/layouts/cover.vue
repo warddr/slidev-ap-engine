@@ -14,7 +14,7 @@ const ALT: Record<string, string> = {
   ai: 'EU-label: AI',
 }
 const aiLabel = computed(() => {
-  const value = $slidev.configs.aiLabel ?? $slidev.configs.ai_label
+  const value = $slidev.configs.aiLabel
   if (!value) return null
   const variant = value === true ? 'modified' : String(value)
   const icon = icons[`../assets/ai-label/${variant}.png`]
