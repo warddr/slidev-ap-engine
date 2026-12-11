@@ -67,10 +67,13 @@ tests en een volledige build van het voorbeeld met PDF's.
 
 ## Versies
 
-Er zijn geen releases: de vakrepo's gebruiken `@main`. Een wijziging op
-`main` geldt bij de volgende build van elk vak; test dus vóór je pusht. Een
-vak kan zich vastzetten op een commit met `@<sha>` in `uses:` én
-`engine-ref: <sha>` onder `with:`.
+De vakrepo's gebruiken `@v1`: ze roepen de workflow op met `@v1`, en die haalt
+de engine standaard ook op `v1` (`engine-ref`). De tag `v1` schuift mee met
+elke 1.x-versie (zie [Een nieuwe versie uitbrengen](#een-nieuwe-versie-uitbrengen)):
+een push naar `main` komt pas in de vakken als `v1` verschuift. `test.yml`
+test `main` wel bij elke push. Een vak kan zich vastzetten op een versie met
+`@v1.1.0` in `uses:` én `engine-ref: v1.1.0` onder `with:` (of op een commit,
+met zijn sha).
 
 ## Afhankelijkheden bijwerken
 
