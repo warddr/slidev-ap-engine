@@ -10,6 +10,14 @@ Een vakrepo roept de workflow op met `@v1`: de tag `v1` schuift mee met elke
 
 ## Nog niet uitgebracht
 
+## 1.1.0
+
+- **`<MermaidSteps>`: een mermaid-flowchart die per klik opbouwt.** Achter
+  een blokje `:::k1`, `:::k2`, …; pijlen en hun labels komen mee met hun
+  blokjes, of krijgen een eigen klik met een naam (`k3@-->`). Het diagram wordt
+  één keer getekend en verschuift dus niet; de PDF toont het helemaal. Zie de
+  slide *Mermaid: per klik* in het componenten-deck.
+
 ## 1.0.0
 
 De eerste versie voor gebruik in vakken. Wat een vak kan gebruiken, staat in

@@ -84,9 +84,9 @@ npm test
 npm run build:course -- --course examples/course-repo --out /tmp/vb --base /vb/
 ```
 
-…en de PDF's en een paar decks nakijken vóór je commit. `shiki` en `vite`
-staan rechtstreeks in `package.json` (de engine gebruikt ze zelf); houd ze op
-de versie die Slidev meebrengt (`npm ls shiki vite`).
+…en de PDF's en een paar decks nakijken vóór je commit. `shiki`, `vite` en
+`lz-string` staan rechtstreeks in `package.json` (de engine gebruikt ze zelf);
+houd ze op de versie die Slidev meebrengt (`npm ls shiki vite lz-string`).
 
 `package.json` pint `magic-string` op 1.4.2 (`overrides`): versie 1.4.3 (5
 oktober 2026) laat via UnoCSS elke Slidev-build falen met `[lightningcss
@@ -146,3 +146,11 @@ staan. Kijk ze na bij een nieuwe versie:
   vergelijk met `Headmatter` en `Frontmatter` in `@slidev/types`.
 - De UnoCSS-instellingen van Slidev (`@slidev/client/uno.config.ts`), voor
   de controle van klassen.
+- `<MermaidSteps>` (`theme/components/MermaidSteps.vue`): Slidev maakt van een
+  ` ```mermaid `-blok `<Mermaid code-lz="…" />` (lz-string, base64) en tekent
+  het in een open shadow root die pas na het mounten bestaat. Mermaid noemt
+  in het SVG een blokje `<svg-id>-flowchart-<naam>-<n>` en een subgraph
+  `<svg-id>-<naam>`, met de klasse uit `:::k2` erop; een pijl en zijn label
+  krijgen `data-id` `L_<van>_<naar>_<n>`, of de eigen naam (`k3@-->`). Test na
+  een nieuwe Slidev of mermaid de slide *Mermaid: per klik* in het
+  componenten-deck: klik erdoor, en kijk de PDF na.

@@ -724,6 +724,42 @@ flowchart LR
 
 ---
 
+# Mermaid: per klik
+
+<MermaidSteps>
+
+```mermaid
+flowchart LR
+    S[Sensor] --> G{Boven de drempel?}:::k1
+    G -->|ja| A[Alarm]:::k2
+    G -->|nee| L[Loggen]:::k3
+```
+
+</MermaidSteps>
+
+---
+
+# Zo schrijf je dat
+
+````text
+<MermaidSteps>
+
+```mermaid
+flowchart LR
+    S[Sensor] --> G{Boven de drempel?}:::k1
+    G -->|ja| A[Alarm]:::k2
+    G -->|nee| L[Loggen]:::k3
+```
+
+</MermaidSteps>
+````
+
+- `:::k1` achter een blokje: het verschijnt bij de eerste klik, `:::k2` bij de tweede, …
+- Een pijl en zijn label komen mee met hun laatste blokje; niets verschuift
+- Een pijl apart: geef hem een naam, bv. `G k4@-->|ja| A` voor klik 4
+
+---
+
 # Mermaid: sequence diagram
 
 ```mermaid

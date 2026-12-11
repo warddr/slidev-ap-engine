@@ -12,6 +12,7 @@ import { extractNotes, findDeckFiles, loadCourse, outlineOf, overviewOf, prepare
 import { convertHugoDeck } from '../scripts/migrate-hugo-to-slidev.mjs'
 import { codeShape, isShortCode, SHORT_CODE_LINES } from '../theme/utils/code.mjs'
 import { splitTerminalLine, terminalCommands } from '../theme/utils/terminal.mjs'
+import { edgeStep, mermaidName, stepOfClasses, stepsInCode } from '../theme/utils/mermaid-steps.mjs'
 
 const tmp = await mkdtemp(path.join(os.tmpdir(), 'ap-engine-test-'))
 after(() => rm(tmp, { recursive: true, force: true }))
@@ -251,6 +252,39 @@ describe('terminalCommands', () => {
   })
   test('zonder prompt: alles', () => {
     assert.equal(terminalCommands('sensoren/temperatuur 21.4\n'), 'sensoren/temperatuur 21.4\n')
+  })
+})
+
+describe('MermaidSteps', () => {
+  test('het aantal klikken: de hoogste kN achter een blokje, in class of als naam van een pijl', () => {
+    assert.equal(stepsInCode('flowchart LR\n  a --> b:::k1 --> c:::k2'), 2)
+    assert.equal(stepsInCode('flowchart LR\n  a --> b\n  class a, b k3;'), 3)
+    assert.equal(stepsInCode('flowchart LR\n  a k4@--> b\n  b k12b@--> c'), 12)
+  })
+  test('geen kN: 0; classDef, een andere klasse of tekst in een blokje tellen niet', () => {
+    assert.equal(stepsInCode('flowchart LR\n  a --> b'), 0)
+    assert.equal(stepsInCode('flowchart LR\n  classDef k9 fill:#fff\n  a[k7 meter] --> b:::k1x\n  class a groot'), 0)
+  })
+  test('de klik van een blokje: zijn hoogste klasse kN', () => {
+    assert.equal(stepOfClasses(['node', 'default', 'k2', 'k10']), 10)
+    assert.equal(stepOfClasses(['node', 'k1x', 'kk2']), 0)
+  })
+  test('de naam van een blokje of subgraph uit de id in het SVG', () => {
+    assert.equal(mermaidName('abc-flowchart-my_node-12', 'abc'), 'my_node')
+    assert.equal(mermaidName('abc-flowchart-a-b-3', 'abc'), 'a-b')
+    assert.equal(mermaidName('abc-Groep', 'abc'), 'Groep')
+  })
+  test('een pijl: met het laatste van zijn blokjes, ook met een _ in de naam', () => {
+    const steps = new Map([['my_node', 0], ['B', 1], ['C', 2]])
+    assert.equal(edgeStep('L_my_node_B_0', steps), 1)
+    assert.equal(edgeStep('L_C_my_node_1', steps), 2)
+    assert.equal(edgeStep('L_my_node_onbekend_0', steps), 0)
+  })
+  test('een pijl met een eigen naam kN…: bij klik N', () => {
+    const steps = new Map([['a', 0], ['b', 1]])
+    assert.equal(edgeStep('k3', steps), 3)
+    assert.equal(edgeStep('k3b', steps), 3)
+    assert.equal(edgeStep('e1', steps), 0)
   })
 })
 

@@ -1,6 +1,6 @@
 {
   "name": "slidev-theme-ap",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "type": "module",
   "description": "Slidev-thema in de huisstijl van AP Hogeschool Antwerpen, met dezelfde look als de reveal.js-cursusdecks.",
   "keywords": [

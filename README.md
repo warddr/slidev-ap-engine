@@ -299,6 +299,7 @@ rechts
 | `<Callout>` · `<Caption>` | `color` (standaard oranje) · |
 | `<ApAudio />` · `<ApYoutube />` | `src`, `caption` · `id` (of de hele link), `title`, `width`, `start` |
 | `<Manim />` | `name`, `auto`, `height`, `loop`, `frame`, `at`, `alt`: zie [Animaties](#animaties-met-manim) |
+| `<MermaidSteps>` | `at`: een flowchart die per klik opbouwt, zie hieronder |
 | `<ApSwatches />` | de zes themakleuren |
 
 Sneltoetsen: `++Ctrl+Z++` wordt <kbd>Ctrl</kbd>+<kbd>Z</kbd>, `++Esc++` wordt
@@ -308,6 +309,25 @@ tekens (`++Page Up++`).
 Kleuren: `red`, `gray`, `orange`, `magenta`, `teal`, `green`. Klikken:
 `v-click` op elke component, of een `<v-click>`-blok. Formules: `$$ … $$` en
 `$ … $` (KaTeX). Diagrammen: een codeblok ` ```mermaid `.
+
+Een flowchart die per klik opbouwt: het codeblok in `<MermaidSteps>`, en
+achter elk blokje de klik waarop het verschijnt: `:::k1`, `:::k2`, … (of
+`class kernel k2`). Een blokje zonder klasse staat er meteen. Een pijl en zijn
+label komen mee met het laatste van hun twee blokjes; een pijl apart krijgt een
+naam die met zijn klik begint (`G k4@-->|ja| A`). Een subgraph met een klasse
+is enkel het kader: geef de blokjes erin ook een klasse. Het diagram verschuift
+niet, en de PDF toont het helemaal. Enkel voor flowcharts.
+
+````md
+<MermaidSteps>
+
+```mermaid
+flowchart LR
+  firmware --> bootloader:::k1 --> kernel:::k2 --> systemd:::k3
+```
+
+</MermaidSteps>
+````
 
 In een component schrijf je gewone Markdown: meteen onder de openingstag of
 op één regel.
